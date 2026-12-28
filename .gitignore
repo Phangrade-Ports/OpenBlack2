@@ -1,0 +1,47 @@
+# IDE folders
+.idea/
+.vs/
+.vscode/
+
+# Caches
+__pycache__/
+*.py[cod]
+.mypy_cache/
+.cache/
+
+# Original game files, SDKs, compilers & binaries (never commit)
+orig/
+*.o
+*.obj
+*.exe
+*.EXE
+*.dll
+*.DLL
+*.lib
+*.LIB
+*.map
+*.MAP
+*.pdb
+*.ilk
+*.exp
+
+# Build & scratch files
+build/
+.work/
+.ninja_*
+build.ninja
+
+# decompctx output
+ctx.*
+*.ctx
+
+# Generated configs
+objdiff.json
+compile_commands.json
+
+# Miscellaneous
+/*.txt
+/tmp/
+vc60.pdb
+vc70.pdb
+vc71.pdb

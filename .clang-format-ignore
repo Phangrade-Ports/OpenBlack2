@@ -1,0 +1,7 @@
+src/zlib/**
+src/jpeg/**
+src/ogg/**
+src/vorbis/**
+src/qhull/**
+src/bink/**
+src/boost/**

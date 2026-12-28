@@ -1,0 +1,23 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+
+# Explicitly declare text files
+*.py   text eol=lf
+*.md   text eol=lf
+*.yml  text eol=lf
+*.tsv  text eol=lf
+
+# Enforce platform-specific encodings
+*.bat  text eol=crlf
+*.sh   text eol=lf
+*.sha1 text eol=lf
+
+# decomp-toolkit writes files with LF
+config/**/*.txt  text eol=lf
+
+# Merge symbols.txt per symbol, not per line (tools/merge-symbols.py; enable with
+# `python tools/setup-merge-drivers.py`). Without the driver configured git merges them as text.
+config/**/symbols.txt  merge=dtk-symbols
+
+# post_link_patch.py's padding rows: one row per line, sorted on load (tools/check-tables.py).
+config/**/padding.txt  merge=union

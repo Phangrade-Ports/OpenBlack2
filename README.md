@@ -1,19 +1,44 @@
 # OpenBlack2
 
-An early-stage matching decompilation of **Black & White 2** (Lionhead Studios, 2005).
+A matching decompilation of **Black & White 2** (Lionhead Studios, 2005) targeting Windows v1.2 (build `1448`, `BW2W120`), with Mac Intel v1.0.1 (`BW2M101`) used as the primary symbol oracle. Battle of the Gods (`BW2WBG`) may follow later.
 
-The goal is readable C++ source that compiles to the same code as the original Windows game, version 1.2. Black & White 2
-comes first; the Battle of the Gods expansion may follow later.
+## Targets
 
-**Status:** research and setup. There is no source code here yet.
+| Module | Binary | Base | Target SHA-256 | Status |
+|---|---|---|---|---|
+| `ScriptLibraryR` | `ScriptLibraryR.dll` | `0x10000000` | `f9670f04b8d4cf435cf71397927a17fa6dba0351a2596fdeb8723453600e84b3` | Gate 1 pilot bringup |
+| `white` | `white-merged.exe` | `0x00400000` | `960cf90443e6f03602f3ba94cb7a3563529ce0cc974cabc488808b5fcde22821` | Gate 2 bringup |
 
-## Related project
+## Toolchain Requirements (Not Included)
 
-This follows the approach of the Black & White 1 decompilation:
-[openblack/bw1-decomp](https://github.com/openblack/bw1-decomp). OpenBlack2 is a separate project and is not affiliated
-with it.
+Place copyrighted game binaries and SDK/compiler files in gitignored local directories before configuring:
+
+- `orig/BW2W120/ScriptLibraryR.dll` and `orig/BW2W120/white-merged.exe`
+- **Primary compiler:** Microsoft Visual C++ .NET 2003 RTM (`cl.exe` `13.10.3077`, `link.exe` `7.10.3077`, Platform SDK build 3668)
+- **Graphics SDK:** DirectX 9.0c SDK (April 2005)
+- **VC 6.0 SP5 island compiler:** MSVC 6.0 SP5 (for `TbIME` and `libjpeg 6b`)
+- **Build tools:** `dtk` (`v0.0.39+`, `dtk coff split` / `dtk coff fold`), `lld-link` (`openblack` fork), `objdiff-cli`, `ninja`, `clang-format` 22, Python 3.10+
+
+## Repository Layout
+
+- `AGENTS.md` — Engineering standards, clean-room firewall, VC 7.1 rules, and PR checklist.
+- `config/BW2W120/` — Module configs (`config.yml`, `splits.txt`, `symbols.txt`, `build.sha1`).
+- `docs/` — Clean-room architectural specs, Wave 3–4 readiness reports, and retail v1.2 OEP verification.
+- `src/` / `include/` — Reconstructed C++ source and headers (plus unmodified open-source third-party libraries such as `src/zlib/`).
+- `tools/` — Build, splitting, relabeling, folding, diffing, and verification scripts.
+
+## Setup
+
+```bash
+python tools/setup-merge-drivers.py
+python configure.py
+ninja
+```
+
+## Related Project
+
+This repository follows the decompilation methodology and tooling architecture of [openblack/bw1-decomp](https://github.com/openblack/bw1-decomp). OpenBlack2 is an independent project and is not affiliated with it.
 
 ## Legal
 
-This repository contains no game files. Black & White 2 belongs to its respective owners, and this project is not
-affiliated with or endorsed by them.
+This repository contains no game files, proprietary SDKs, or copyrighted compilers. Black & White 2 belongs to its respective owners, and this project is not affiliated with or endorsed by them.

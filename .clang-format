@@ -1,0 +1,37 @@
+BasedOnStyle:                Microsoft
+Standard:                    c++03          # MSVC .NET 2003 (13.10.3077)
+PointerAlignment:            Left
+AccessModifierOffset:        -4
+
+# Indentation: tabs. AlignWithSpaces keeps tabs for indentation but uses spaces
+# for alignment, so column-aligned comments stay lined up at any tab width.
+UseTab:                      AlignWithSpaces
+IndentWidth:                 4
+TabWidth:                    4
+
+ColumnLimit:                 120
+AlignAfterOpenBracket:       Align
+AlignOperands:               Align
+
+# Includes: never reorder, header order matters for VC 7.1 symbol numbering & layouts.
+SortIncludes:                Never
+
+# Comments: protect "// BW2W120 <addr> BW2M101 <addr>" address comments
+ReflowComments:              Never
+BreakStringLiterals:         false
+
+AlignConsecutiveDeclarations:
+  Enabled:                   true
+  AcrossEmptyLines:          false
+  AcrossComments:            false
+AlignConsecutiveMacros:
+  Enabled:                   true
+  AcrossEmptyLines:          false
+  AcrossComments:            false
+AlignTrailingComments:
+  Kind:                      Always
+  OverEmptyLines:            0
+
+# Trivial accessors (one-line virtual getters) may stay on one line.
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: Never
