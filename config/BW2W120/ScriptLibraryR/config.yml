@@ -1,0 +1,9 @@
+object_base: orig/BW2W120
+name: ScriptLibraryR
+object: ScriptLibraryR.dll
+hash: d0209b5d94ffcf0d343be52f83276488609728a5
+symbols: config/BW2W120/ScriptLibraryR/symbols.txt
+splits: config/BW2W120/ScriptLibraryR/splits.txt
+linker_version: "7.10"
+generate_exports: true
+generate_imports: true
