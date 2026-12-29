@@ -72,3 +72,12 @@ Give the reviewer write access only to the owned implementation. Keep `include/`
 Recheck quarantine and neighbor ownership on current main. Capture `ninja baseline` and a strict unit snapshot before applying the candidate. Integrate one TU at a time, with header changes landed separately. Run symbol and table ordering, `split-gaps.py --check`, unit-scoped `funclets.py relabel --unit <U> --check` and a second idempotent split. Repeat strict verification on the integrated revision. Fold only link inputs with `dtk coff fold`, link with `lld-link /OPT:NOICF`, then apply the approved PE container normalization. Never patch section-interior discrepancies.
 
 Run `decomp-verify.py --changed --run --baseline build/BW2W120/baseline.json` for affected consumers, verify both module hashes and refresh the report. Require zero unexplained broken matches. Record which source units linked and all three comparison results. Only the Coordinator may promote a unit to Matching after the replacement actually passes the link and hash gates.
+
+### Metadata-only passes (pre-wave & consolidation)
+
+Land whole-program `config.yml`, `splits.txt`, and `symbols.txt` updates in dedicated metadata-only PRs *before* fanning out parallel C++ matching PRs so unit PRs do not collide on shared tables (lesson from `bw1-decomp` PR #2504). Every metadata-only pass must enforce four invariants:
+
+1. **Link-safety on matched units:** Never rename or drop a symbol or label referenced by an already-`Matching` unit in a metadata-only pass.
+2. **Zero address overlaps:** Reject overlapping or duplicate symbol/split addresses across units or PRs.
+3. **Second-split idempotency:** Run `dtk coff split` twice and confirm zero recreated or dropped labels.
+4. **Separate report/diff tuning:** Keep `configure.py` `objdiff` / report-option changes out of symbol/split metadata passes.
