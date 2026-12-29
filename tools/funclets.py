@@ -2,7 +2,7 @@
 """EH funclets ($L<n>, .text$x): every job the project does with them, in one tool.
 
   relabel  Rename the target's funclet labels and EH tables in symbols.txt after the compiled
-           objects. A header change renumbers the funclets ($L<n>) and tables ($T<n>) of every /GX
+           objects. A header change renumbers the funclets ($L<n>) and tables ($T<n>) of every /EHsc
            unit that includes it, and objdiff pairs these local labels by name. The build renames
            the pairs it finds back to the target's names (tools/label-objects.py), so this is for
            the funclets left over: --check after ninja, and --apply and ninja again only if it
@@ -10,14 +10,15 @@
              python tools/funclets.py relabel            # list the renames
              python tools/funclets.py relabel --apply    # rewrite symbols.txt
              python tools/funclets.py relabel --check    # exit 1 if any label is out of date
-             python tools/funclets.py relabel --prefix LHMultiplayer/ --apply
+             python tools/funclets.py relabel --prefix ScriptLibraryR/ --apply
   owners   Which split unit owns each funclet of the original image's .text$x [LO, HI) (default:
-           all of it), from the EH tables, not from symbols.txt. Prints runs `start end unit`.
-             python tools/funclets.py owners BW1W110 00896280 008963C8
-             python tools/funclets.py owners BW1W110 --at 00896300   # the run holding one address
+           all of it), from the EH tables. Without a separate .text$x range only the exact
+           start byte of each funclet is attributed. Prints runs `start end unit`.
+             python tools/funclets.py owners BW2W120 --module ScriptLibraryR
+             python tools/funclets.py owners BW2W120 --verbose
   holders  Give every funclet run in [LO, HI) an explicit `.text$x` line in splits.txt, for when a
            lib object claims its own funclets (see the libcmt-obj-matching skill).
-             python tools/funclets.py holders BW1W110 00896280 008963C8 [--apply]
+             python tools/funclets.py holders BW2W120 --module ScriptLibraryR [--apply]
 
 relabel pairs funclets through each function's EH tables (tools/ehtables.py), not by name. For a
 function both objects define, its handler stub leads to the FuncInfo, whose unwind map lists one
@@ -46,7 +47,7 @@ import struct
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from decomp_binary import BinaryError, Coff  # noqa: E402
+from decomp_binary import BinaryError, Coff, PE  # noqa: E402
 from decomp_common import ROOT, load_project, resolve_unit  # noqa: E402
 import ehtables  # noqa: E402
 
@@ -58,7 +59,7 @@ RENAMEABLE_TABLE = re.compile(r"^(\$T\d+|lbl_[0-9A-F]{8})$")
 STORAGE_STATIC = 3
 STORAGE_FUNCTION = 101  # /Zi's .bf/.lf/.ef markers, which sit inside a function
 SYMBOL = re.compile(r"^(\S+) = \.([\w$]+):0x([0-9A-Fa-f]+);(.*)$")
-IMAGE_BASE = 0x400000
+MODULES = {"white": "white-merged.exe", "ScriptLibraryR": "ScriptLibraryR.dll"}
 
 
 # relabel ----------------------------------------------------------------------------------------
@@ -286,8 +287,8 @@ def cmd_relabel(args):
     by_config = collections.defaultdict(list)
     for unit in units:
         parts = Path(unit["target_path"]).parts
-        # build/<version>/obj/... or build/<version>/<module>/obj/...
-        config = ROOT / "config" / parts[1] if parts[2] == "obj" else ROOT / "config" / parts[1] / parts[2]
+        # build/<version>/<module>/obj/... maps white to the root config.
+        config = module_config(parts[1], parts[2])
         by_config[config].append(unit)
     total = 0
     for config, members in sorted(by_config.items()):
@@ -300,57 +301,24 @@ def cmd_relabel(args):
 # owners / holders -------------------------------------------------------------------------------
 
 
-def image_of(version):
-    """The original image as loaded, indexed by VA - IMAGE_BASE: Creature Isle's file aligns its
-    sections to 0x200, so file offsets are not RVAs there."""
-    found = sorted((ROOT / "orig" / version).glob("*-decrypted.exe"))
-    if len(found) != 1:
-        sys.exit(f"orig/{version}: expected one *-decrypted.exe, found {len(found)}")
-    exe = found[0].read_bytes()
-    pe = struct.unpack_from("<I", exe, 0x3C)[0]
-    count = struct.unpack_from("<H", exe, pe + 6)[0]
-    table = pe + 24 + struct.unpack_from("<H", exe, pe + 20)[0]
-    headers = struct.unpack_from("<I", exe, pe + 24 + 60)[0]
-    rows = [struct.unpack_from("<IIII", exe, table + i * 40 + 8) for i in range(count)]
-    image = bytearray(max(rva + max(vsize, size) for vsize, rva, size, _ in rows))
-    image[:headers] = exe[:headers]
-    for _, rva, size, raw in rows:
-        image[rva:rva + size] = exe[raw:raw + size]
-    return bytes(image)
+def module_config(version, module):
+    root = ROOT / "config" / version
+    return root if module == "white" else root / module
 
 
-def image_ranges(version, exe):
-    """.text, .text$x and the whole image as [start, end) VAs: the PE section table, and the
-    sub-section header at the top of splits.txt for .text$x."""
-    pe = struct.unpack_from("<I", exe, 0x3C)[0]
-    count = struct.unpack_from("<H", exe, pe + 6)[0]
-    table = pe + 24 + struct.unpack_from("<H", exe, pe + 20)[0]
-    sections = {}
-    for i in range(count):
-        name = exe[table + i * 40:table + i * 40 + 8].rstrip(b"\0").decode(errors="replace")
-        size, rva = struct.unpack_from("<II", exe, table + i * 40 + 8)
-        sections.setdefault(name, (IMAGE_BASE + rva, IMAGE_BASE + rva + size))
-    header, inside = {}, False
-    for line in (ROOT / "config" / version / "splits.txt").read_text().splitlines():
-        if line.startswith("Sections:"):
-            inside = True
-            continue
-        if inside and not line.startswith("\t"):
+def funclet_range(config):
+    for line in (config / "splits.txt").read_text().splitlines():
+        if line and not line.startswith("\t") and line != "Sections:":
             break
-        match = re.match(r"\t(\S+)\s+type:\S+\s+vaddr:0x([0-9A-Fa-f]+)\s+end:0x([0-9A-Fa-f]+)", line)
+        match = re.match(r"\s+\.text\$x\s+.*vaddr:0x([\da-fA-F]+)\s+end:0x([\da-fA-F]+)", line)
         if match:
-            header[match.group(1)] = (int(match.group(2), 16), int(match.group(3), 16))
-    funclets = header[".text$x"]
-    return {
-        ".text": (sections[".text"][0], funclets[0]),
-        ".text$x": funclets,
-        "image": (min(a for a, _ in sections.values()), max(b for _, b in sections.values())),
-    }
+            return int(match[1], 16), int(match[2], 16)
+    return None
 
 
-def text_units(version):
+def text_units(config):
     units, current = [], None
-    for line in open(ROOT / "config" / version / "splits.txt"):
+    for line in open(config / "splits.txt"):
         if not line.startswith("\t") and line.strip().endswith(":"):
             current = line.strip()[:-1]
         elif line.startswith("\t") and current and current != "Sections":
@@ -360,27 +328,27 @@ def text_units(version):
     return sorted(units)
 
 
-def linked_from_source(version):
-    """Units this version links from source: they cannot hold extracted bytes."""
-    config = (ROOT / "configure.py").read_text()
-    out = set()
-    pattern = r'\b(?:Object|GameCodeObject|IntelObject)\((Matching|NonMatching|Equivalent)\s*,\s*"([^"]+)"'
-    for match in re.finditer(pattern, config):
-        status, name = match.group(1), match.group(2)
-        if status == "Matching":
-            out.add(name)
-    return out
+def linked_from_source(module):
+    return {u["metadata"]["source_path"].removeprefix("src/") for u in load_project()["units"]
+            if u["name"].startswith(module + "/") and u["metadata"].get("complete")}
 
 
-def owners(version, lo=None, hi=None):
+def owners(version, lo=None, hi=None, module="white"):
     """(runs, starts): runs of consecutive funclets with one owning unit as [start, end, unit], and
     {funclet start: (owner VA or None, kind)}."""
-    exe = image_of(version)
-    ranges = image_ranges(version, exe)
-    x0, x1 = ranges[".text$x"]
+    config = module_config(version, module)
+    image = PE.read(ROOT / "orig" / version / MODULES[module])
+    text = next(s for s in image.sections if s.name.partition("\0")[0] == ".text")
+    t0, t1 = text.address, text.address + min(text.virtual_size, text.size)
+    code = image.bytes(t0, t1 - t0)
+    extent = funclet_range(config)
+    x0, x1 = extent or (t0, t1)
     lo, hi = x0 if lo is None else lo, x1 if hi is None else hi
-    reader = ehtables.ImageReader(lambda va, n: exe[va - IMAGE_BASE:va - IMAGE_BASE + n])
-    units, linked = text_units(version), linked_from_source(version)
+    reader = ehtables.ImageReader(image.bytes)
+    units, linked = text_units(config), linked_from_source(module)
+
+    def valid(va, size):
+        return any(s.address <= va and va + size <= s.address + s.size for s in image.sections)
 
     def carrier_of(va):
         best = None
@@ -401,21 +369,25 @@ def owners(version, lo=None, hi=None):
 
     # owners register the stub with `push stub` (68 imm32) or `mov eax, stub; call __EH_prolog`
     pushes = {}
-    t0, t1 = ranges[".text"]
-    for i in range(t0 - IMAGE_BASE, t1 - IMAGE_BASE - 9):
-        if exe[i] == ehtables.PUSH or (exe[i] == ehtables.MOV_EAX and exe[i + 5] == ehtables.CALL):
-            pushes.setdefault(struct.unpack_from("<I", exe, i + 1)[0], []).append(i + IMAGE_BASE)
-    image_lo, image_hi = ranges["image"]
-    owner_of = {}  # funclet start -> (owner VA, kind)
-    for stub in range(max(lo, x0), min(hi, x1) - 9):
-        info = ehtables.stub_funcinfo(reader, stub)
-        if info is None or not image_lo <= info < image_hi - 4:
+    for match in re.finditer(rb"(?=(?:\x68....|\xb8....\xe8))", code, re.S):
+        i = match.start()
+        stub, = struct.unpack_from("<I", code, i + 1)
+        if x0 <= stub < x1:
+            pushes.setdefault(stub, t0 + i)
+    owner_of = {}
+    for match in re.finditer(rb"(?=\xb8....\xe9....)", code, re.S):
+        stub = t0 + match.start()
+        if not x0 <= stub < x1:
             continue
-        funcinfo = ehtables.read_funcinfo(reader, info)
+        info = ehtables.stub_funcinfo(reader, stub)
+        if info is None:
+            continue
+        funcinfo = ehtables.read_funcinfo(reader, info, valid=valid)
         if funcinfo is None:
             continue
-        owner = pushes.get(stub, [None])[0]
-        owner_of[stub] = (owner, "thunk")
+        owner = pushes.get(stub)
+        if lo <= stub < hi:
+            owner_of[stub] = (owner, "thunk")
         for action in funcinfo.actions:
             if action and lo <= action < hi:
                 owner_of.setdefault(action, (owner, "unwind"))
@@ -424,6 +396,11 @@ def owners(version, lo=None, hi=None):
                 if handler and lo <= handler < hi:
                     owner_of.setdefault(handler, (owner, "catch"))
     starts = sorted(owner_of)
+    if extent is None:
+        # Both BW2 splits currently keep EH code in .text. Do not attribute
+        # intervening ordinary functions to a handler or write guessed ranges.
+        return [[a, a + 1, unit_of(owner_of[a][0]) if owner_of[a][0] else "(no owner)"]
+                for a in starts], owner_of
     runs = []
     for j, start in enumerate(starts):
         end = starts[j + 1] if j + 1 < len(starts) else hi
@@ -442,14 +419,14 @@ def cmd_owners(args):
     if args.at is not None:
         if args.lo is not None:
             sys.exit("give either --at or LO HI")
-        runs, _ = owners(args.version)
+        runs, _ = owners(args.version, module=args.module)
         found = [run for run in runs if run[0] <= args.at < run[1]]
         if not found:
             sys.exit(f"{args.at:08X} is not in {args.version}'s .text$x")
         start, end, unit = found[0]
         print(f"{start:08X} {end:08X} {unit}")
         return 0
-    runs, owner_of = owners(args.version, args.lo, args.hi)
+    runs, owner_of = owners(args.version, args.lo, args.hi, args.module)
     for start, end, unit in runs:
         print(f"{start:08X} {end:08X} {unit}")
     if args.verbose:
@@ -460,7 +437,9 @@ def cmd_owners(args):
 
 
 def cmd_holders(args):
-    runs, _ = owners(args.version, args.lo, args.hi)
+    if not funclet_range(module_config(args.version, args.module)):
+        sys.exit("holders requires a proven .text$x range in the module splits")
+    runs, _ = owners(args.version, args.lo, args.hi, args.module)
     # lead-in -> the following run; unsplit or no owner -> the preceding run
     merged = []
     for start, end, unit in runs:
@@ -485,7 +464,7 @@ def cmd_holders(args):
         if unit in seen:
             sys.exit(f"{unit} would hold two separate .text$x runs ({seen[unit]:08X}, {start:08X}); split by hand")
         seen[unit] = start
-    path = ROOT / "config" / args.version / "splits.txt"
+    path = module_config(args.version, args.module) / "splits.txt"
     text = path.read_text()
     for start, end, unit in merged:
         line = f"\t.text$x     start:0x{start:08X} end:0x{end:08X} align:{4 if start % 4 == 0 else 1}"
@@ -524,7 +503,8 @@ def main():
     for name, run, text in (("owners", cmd_owners, "which unit owns each .text$x funclet"),
                             ("holders", cmd_holders, "write .text$x holder lines into splits.txt")):
         p = sub.add_parser(name, help=text)
-        p.add_argument("version")
+        p.add_argument("version", nargs="?", default="BW2W120")
+        p.add_argument("-m", "--module", choices=MODULES, default="white")
         p.add_argument("lo", type=hexaddr, nargs="?", help="start VA (hex; default: .text$x start)")
         p.add_argument("hi", type=hexaddr, nargs="?", help="end VA (hex; default: .text$x end)")
         if name == "owners":

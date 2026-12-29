@@ -18,16 +18,15 @@ the two as one COMDAT) is cut back to end before it, and a shared vftable shorte
 copy (a version with more virtuals) grows over the `lbl_` entries dtk put in the rest of it,
 where the image holds code pointers there.
 
-  python tools/mark-shared-comdats.py --version BW1W120           # report
-  python tools/mark-shared-comdats.py --version BW1W120 --apply   # rewrite symbols.txt
-  python tools/mark-shared-comdats.py --version BW1W120 --unit AnimalDove --apply
+  python tools/mark-shared-comdats.py --version BW2W120           # report
+  python tools/mark-shared-comdats.py --version BW2W120 --apply   # rewrite symbols.txt
+  python tools/mark-shared-comdats.py --version BW2W120 --unit LHFile --apply
 
 --unit only reads the COMDATs one unit's object leads (a source basename or path under src/,
 without .cpp), so a unit PR marks what it links and leaves the rest of the file to sync PRs.
 """
 
 import argparse
-import glob
 import re
 import subprocess
 import sys
@@ -35,7 +34,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
-from decomp_binary import Coff  # noqa: E402
+from decomp_binary import Coff, PE  # noqa: E402
 
 SEL_ANY, SEL_LARGEST = 2, 6
 SCN_LNK_COMDAT = 0x1000
@@ -45,7 +44,7 @@ ENTRY = re.compile(r"^(\S+) = \S+:0x([0-9A-Fa-f]+);(.*)$")
 def link_targets(build):
     """The links of the build directory `build`, whether or not they have succeeded yet."""
     out = subprocess.run(["ninja", "-t", "targets", "all"], cwd=ROOT, capture_output=True, text=True).stdout
-    targets = (line.rsplit(":", 1)[0] for line in out.splitlines() if line.endswith(": link"))
+    targets = (line.rsplit(":", 1)[0] for line in out.splitlines() if line.endswith(": lld_link"))
     return sorted(t for t in targets if t.startswith(f"{build}/") and "-linked." in t)
 
 
@@ -57,7 +56,13 @@ def link_inputs(target):
         if line.startswith("  input:"):
             on = True
         elif on and line.startswith("    ") and not line.strip().startswith("|"):
-            inputs.append(line.strip())
+            path = ROOT / line.strip()
+            if path.suffix == ".rsp":
+                if not path.is_file():
+                    sys.exit(f"Missing {path}, build the module first")
+                inputs.extend(path.read_text(encoding="utf-8").splitlines())
+            else:
+                inputs.append(line.strip())
         elif on:
             break
     return inputs
@@ -82,15 +87,12 @@ def shared_comdats(path):
             for k, s in leaders.items() if selection.get(k) in (SEL_ANY, SEL_LARGEST)}
 
 
-def image_code(version):
-    """(read the word at an address, start of .text, end of .text) of the version's image."""
-    import pefile
-
-    pe = pefile.PE(glob.glob(str(ROOT / "orig" / version / "*-decrypted.exe"))[0])
-    base = pe.OPTIONAL_HEADER.ImageBase
-    text = pe.sections[0]
-    return (lambda a: int.from_bytes(pe.get_data(a - base, 4), "little"),
-            base + text.VirtualAddress, base + text.VirtualAddress + text.Misc_VirtualSize)
+def image_code(version, module):
+    filename = "white-merged.exe" if module == "white" else "ScriptLibraryR.dll"
+    pe = PE.read(ROOT / "orig" / version / filename)
+    text = next(section for section in pe.sections if section.name.partition("\0")[0] == ".text")
+    return (lambda a: int.from_bytes(pe.bytes(a, 4), "little"),
+            text.address, text.address + text.virtual_size)
 
 
 def entries(lines):
@@ -113,11 +115,11 @@ def overlaps(ents):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--version", default="BW1W120")
+    ap.add_argument("--version", default="BW2W120")
     ap.add_argument("--apply", action="store_true", help="add the marks to symbols.txt")
     ap.add_argument("--fix-sizes", action="store_true",
                     help="resize the overlapping entries that keep a shared COMDAT from being marked")
-    ap.add_argument("--unit", help="only the COMDATs this unit leads (e.g. AnimalDove or Black/AnimalDove)")
+    ap.add_argument("--unit", help="only the COMDATs this unit leads (e.g. LHFile or LHFile/LHFile)")
     args = ap.parse_args()
 
     # Ninja spells its paths with forward slashes on every platform.
@@ -129,7 +131,7 @@ def main():
         if any(p.endswith(".fold.o") for p in inputs):
             print(f"{name}: an ICF link, its units are folded")
             continue
-        recompiled = [p for p in inputs if p.startswith(f"{build}/src/")]
+        recompiled = [p for p in inputs if p.startswith(f"{build}/{name}/src/")]
         if args.unit:
             recompiled = [p for p in recompiled if p.endswith(f"/{args.unit.removesuffix('.cpp')}.o")]
             if not recompiled:
@@ -138,7 +140,7 @@ def main():
         for p in recompiled:
             shared.update(shared_comdats(p))
         config = Path("config") / args.version
-        sym_path = config / "symbols.txt" if name == "runblack" else config / name / "symbols.txt"
+        sym_path = config / "symbols.txt" if name == "white" else config / name / "symbols.txt"
         lines = (ROOT / sym_path).read_text().splitlines()
         ents = entries(lines)
         cut = 0
@@ -150,12 +152,12 @@ def main():
                     cut += 1
             ents = entries(lines)
             drop = set()
-            image = image_code(args.version) if name == "runblack" else None
+            image = image_code(args.version, name)
             for k, (i, n, a, size, label) in enumerate(ents):
                 if not n.startswith("??_7") or n not in shared or label or not size or shared[n][0] <= size:
                     continue
                 end = a + shared[n][0]
-                if image is None or not all(image[1] <= image[0](w) < image[2] for w in range(a + size, end, 4)):
+                if not all(image[1] <= image[0](w) < image[2] for w in range(a + size, end, 4)):
                     continue
                 inside = [e for e in ents[k + 1:] if a < e[2] < end]
                 after = next((e for e in ents[k + 1:] if e[2] >= end), None)

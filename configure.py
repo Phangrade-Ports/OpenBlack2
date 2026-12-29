@@ -15,6 +15,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -55,25 +56,65 @@ def find_tool(explicit: str | None, name: str, fallbacks: list[Path]) -> Path:
 
 
 def find_vc71_root(explicit: str | None) -> Path:
-    if explicit:
-        return Path(explicit)
+    override = explicit or os.environ.get("VC71_ROOT")
+    if override:
+        return Path(override).resolve()
     for p in [
         ROOT / "build" / "compilers" / "msvc7.1-3077",
+        ROOT / "build" / "compilers" / "vc71",
+        ROOT / "build" / "compilers" / "VC71_3077",
         Path(r"D:\BW2\Toolchain\VC71_3077"),
     ]:
-        if (p / "bin" / f"cl{EXE}").is_file():
+        if (p / "bin/cl.exe").is_file():
             return p
     return ROOT / "build" / "compilers" / "msvc7.1-3077"
 
 
-def run_cl(vc71_root: Path, cflags: list[str], src: Path, out: Path) -> None:
-    vc_bin = vc71_root / "bin"
-    env = os.environ.copy()
-    env["INCLUDE"] = f"{vc71_root / 'include'};{vc71_root / 'PlatformSDK' / 'Include'}"
-    env["PATH"] = f"{vc_bin};{env.get('PATH', '')}"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    cmd = [str(vc_bin / f"cl{EXE}"), *cflags, f"/Fo{out}", str(src)]
-    subprocess.check_call(cmd, env=env, cwd=ROOT)
+def compile_units(n, project, module, directory, splits, matching):
+    """Only explicit Matching units enter the fold/link chain. Split C++ is comparison-only."""
+    config = ROOT / directory / "config.json"
+    cfg = Path(splits).with_name("config.yml").as_posix()
+    symbols = Path(splits).with_name("symbols.txt").as_posix()
+    targets = {}
+    if config.is_file():
+        targets = {u["name"]: u["object"] for u in json.loads(config.read_text(encoding="utf-8"))["units"]}
+    cpp = re.findall(r"^(\S.*\.cpp):$", (ROOT / splits).read_text(encoding="utf-8"), re.M)
+    folded, replacements = [], []
+    for unit in dict.fromkeys([*matching, *cpp]):
+        src = f"src/{unit}"
+        if unit not in matching and not (ROOT / src).is_file():
+            continue
+        stem = Path(unit).with_suffix("").as_posix()
+        obj = f"{directory}/src/{stem}.o"
+        target = targets.get(unit, f"{directory}/obj/{stem}.o")
+        label = unit.endswith(".cpp")
+        flags = "/nologo /c /MT /O2 /G7"
+        flags += " /arch:SSE /GR" if module == "white" else " /GS"
+        if label:
+            flags += " /Iinclude /Isrc"
+            if module == "ScriptLibraryR":
+                flags += " /EHsc /GR-"
+        label_inputs = [f"{directory}/config.json", "tools/label-objects.py", "tools/relabel-initializers.py",
+                        "tools/funclets.py", "tools/ehtables.py", "tools/decomp_binary.py"]
+        n.build(
+            obj, "cl_label" if label else "cl", src,
+            implicit=label_inputs if label else None,
+            variables={"cflags": flags, "target": target},
+        )
+        project.append({
+            "name": f"{module}/{stem}", "target_path": target, "base_path": obj,
+            "metadata": {"source_path": src, "complete": unit in matching},
+        })
+        if unit in matching:
+            fold = f"{directory}/src/{stem}.fold.o"
+            n.build(
+                fold, "dtk_fold", obj,
+                implicit=[f"{directory}/config.json", cfg, splits, symbols],
+                variables={"unit": unit, "config_json": f"{directory}/config.json", "config_yml": cfg},
+            )
+            folded.append(fold)
+            replacements.append(f"{unit}={fold}")
+    return folded, replacements
 
 
 def run_fold(dtk: Path, unit: str, config_json_path: Path, config_yml: Path, compiled: Path, folded: Path) -> None:
@@ -146,6 +187,9 @@ def generate_ninja(args) -> None:
     )
     vc71 = find_vc71_root(args.vc71)
 
+    objdiff = find_tool(os.environ.get("OBJDIFF_CLI"), f"objdiff-cli{EXE}",
+                        [ROOT / "build/tools" / f"objdiff-cli{EXE}", dtk.with_name(f"objdiff-cli{EXE}")])
+    project = []
     version = args.version
     py = sys.executable
 
@@ -197,12 +241,18 @@ def generate_ninja(args) -> None:
             name="dtk_split",
             command="$dtk coff split $in $out_dir",
             description="SPLIT $in",
+            restat=True,
         )
-        n.rule(
-            name="cl_vc71",
-            command='$python configure.py --run-cl "$vc71" "$in" "$out" -- $cflags',
-            description="CL $in",
-        )
+        # Keep the compiler invocation visible to Ninja compdb and both replay tools.
+        cl = ('"$vc71/bin/cl.exe" /X /I"$vc71/include" /I"$vc71/PlatformSDK/Include" '
+              '$cflags /Fo$out /Fd$out.pdb $in')
+        if os.name != "nt":
+            cl = "wibo " + cl
+        n.rule("cl", cl, description="CL $in")
+        chain = "cmd /c cd /d . && " if os.name == "nt" else ""
+        n.rule("cl_label", chain + cl + ' && "$python" tools/label-objects.py "$target" $out',
+               description="CL + LABEL $in")
+        n.rule("report", f'"{objdiff}" report generate --format json -o $out', description="REPORT $out")
         n.rule(
             name="dtk_fold",
             command='$python configure.py --run-fold "$dtk" "$unit" "$config_json" "$config_yml" "$in" "$out"',
@@ -238,28 +288,9 @@ def generate_ninja(args) -> None:
             implicit=[sl_orig, sl_syms, sl_splits],
             variables={"out_dir": sl_dir},
         )
-        sl_folded_objs = []
-        sl_replacements = []
-        for unit in SCRIPTLIB_ZLIB_UNITS:
-            src_rel = f"src/{unit}"
-            stem = Path(unit).stem
-            compiled = f"{sl_dir}/src/zlib/{stem}.o"
-            folded = f"{sl_dir}/src/zlib/{stem}.fold.o"
-            n.build(
-                outputs=[compiled],
-                rule="cl_vc71",
-                inputs=[src_rel],
-                variables={"cflags": "/nologo /c /MT /O2 /G7 /GS"},
-            )
-            n.build(
-                outputs=[folded],
-                rule="dtk_fold",
-                inputs=[compiled],
-                implicit=[sl_json, sl_cfg, sl_syms, sl_splits],
-                variables={"unit": unit, "config_json": sl_json, "config_yml": sl_cfg},
-            )
-            sl_folded_objs.append(folded)
-            sl_replacements.append(f"{unit}={folded}")
+        sl_folded_objs, sl_replacements = compile_units(
+            n, project, "ScriptLibraryR", sl_dir, sl_splits, SCRIPTLIB_ZLIB_UNITS
+        )
 
         n.build(
             outputs=[sl_rsp],
@@ -306,17 +337,18 @@ def generate_ninja(args) -> None:
             implicit=[w_pre, w_syms, w_splits],
             variables={"out_dir": w_dir},
         )
+        w_folded, w_replacements = compile_units(n, project, "white", w_dir, w_splits, [])
         n.build(
             outputs=[w_rsp],
             rule="link_rsp",
             inputs=[w_json],
-            variables={"replacements": ""},
+            variables={"replacements": " ".join(w_replacements)},
         )
         n.build(
             outputs=[w_linked],
             rule="lld_link",
             inputs=[w_rsp],
-            implicit=[w_args],
+            implicit=[w_args, *w_folded],
             variables={"args_rsp": w_args},
         )
         n.build(
@@ -336,6 +368,14 @@ def generate_ninja(args) -> None:
         n.build(outputs=["white"], rule="phony", inputs=[w_ok])
         n.newline()
 
+        report_inputs = ["objdiff.json", *(u["base_path"] for u in project)]
+        modules = {u["name"].split("/")[0] for u in project}
+        report_inputs.extend(f"build/{version}/{module}/config.json" for module in sorted(modules))
+        n.build(f"build/{version}/report.json", "report", implicit=report_inputs)
+        n.build("always", "phony")
+        baseline = f"build/{version}/baseline.json"
+        n.build(baseline, "report", implicit=[*report_inputs, "always"])
+        n.build("baseline", "phony", baseline)
         defaults = []
         if args.module in ("all", "ScriptLibraryR"):
             defaults.append(sl_ok)
@@ -343,20 +383,19 @@ def generate_ninja(args) -> None:
             defaults.append(w_ok)
         n.default(defaults)
 
+    objdiff_config = {"custom_make": "ninja", "build_target": False, "units": project}
+    (ROOT / "objdiff.json").write_text(json.dumps(objdiff_config, indent=2) + "\n", encoding="utf-8")
+    commands = json.loads(subprocess.check_output(["ninja", "-t", "compdb", "cl", "cl_label"], cwd=ROOT))
+    # Tooling that consumes a compilation database expects just the compiler.
+    # Replay tools read Ninja's full command including the post-compile label step.
+    for record in commands:
+        command = record["command"].removeprefix("cmd /c cd /d . && ")
+        record["command"] = command.split(" && ", 1)[0]
+    (ROOT / "compile_commands.json").write_text(json.dumps(commands, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote build.ninja (version={version}, module={args.module}, dtk={dtk}, lld-link={lld_link}, vc71={vc71})")
 
 
 def main() -> int:
-    if "--run-cl" in sys.argv:
-        idx = sys.argv.index("--run-cl")
-        vc71_root = Path(sys.argv[idx + 1])
-        src = Path(sys.argv[idx + 2])
-        out = Path(sys.argv[idx + 3])
-        sep = sys.argv.index("--")
-        cflags = sys.argv[sep + 1 :]
-        run_cl(vc71_root, cflags, src, out)
-        return 0
-
     if "--run-fold" in sys.argv:
         idx = sys.argv.index("--run-fold")
         run_fold(
