@@ -28,6 +28,7 @@ REQUIRED_ARCHIVES = [
     "msvc6.0-sp5.tar.zst",
     "directx9.0c-apr2005.tar.zst",
     "tools-win64.tar.zst",
+    "dp-x86-interp-win64.tar.zst",
     "wave3-wave4-tables.tar.zst",
 ]
 
@@ -139,8 +140,9 @@ def main() -> int:
         extract_zst(bundle_dir / "msvc6.0-sp5.tar.zst", ROOT / "build" / "compilers" / "msvc6.0-sp5")
 
         if sys.platform == "win32":
-            print("Unpacking Windows build tools into build/tools/...")
+            print("Unpacking Windows build tools and Mode C x86 oracle into build/tools/...")
             extract_zst(bundle_dir / "tools-win64.tar.zst", ROOT / "build" / "tools")
+            extract_zst(bundle_dir / "dp-x86-interp-win64.tar.zst", ROOT / "build" / "tools")
 
         print("Unpacking clean-room Wave 3 & Wave 4 reference tables into .work/reference/...")
         extract_zst(bundle_dir / "wave3-wave4-tables.tar.zst", ROOT / ".work" / "reference")
