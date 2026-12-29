@@ -17,10 +17,21 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
     python3 \
     && rm -rf /var/lib/apt/lists/*
 
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    clang \
+    libclang-dev \
+    lld \
+    python3-pip \
+    python3-venv \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY patch_wibo_drive_e.py /tmp/patch_wibo_drive_e.py
 RUN git clone --depth 1 --branch "${WIBO_REF}" "${WIBO_REPO}" /src/wibo \
     && python3 /tmp/patch_wibo_drive_e.py /src/wibo \
     && cmake -S /src/wibo -B /src/wibo/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+        -DCMAKE_ASM_FLAGS="-m32" -DCMAKE_C_FLAGS="-m32" -DCMAKE_CXX_FLAGS="-m32" \
+        -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld" \
     && ninja -C /src/wibo/build \
     && install -m 0755 /src/wibo/build/wibo /usr/local/bin/wibo
 
@@ -32,6 +43,7 @@ RUN dpkg --add-architecture i386 \
         ca-certificates \
         clang \
         git \
+        libatomic1:i386 \
         libc6:i386 \
         libgcc-s1:i386 \
         libstdc++6:i386 \
@@ -56,7 +68,7 @@ RUN chmod +x /opt/bw2/verify-m2.sh
 
 # Stage private toolchain archives from build context bundle/ and verify hashes.
 COPY bundle/ /tmp/bundle/
-RUN set -euo pipefail \
+RUN set -eu \
     && mkdir -p /opt/bw2/toolchain/VC71_3077 /opt/bw2/toolchain/VC6_SP5 /opt/bw2/toolchain/DXSDK_April2005 \
     && (cd /tmp/bundle && grep -E 'msvc7\.1-3077\.tar\.zst|msvc6\.0-sp5\.tar\.zst|directx9\.0c-apr2005\.tar\.zst' SHA256SUMS | sha256sum -c -) \
     && tar --zstd -xf /tmp/bundle/msvc7.1-3077.tar.zst -C /opt/bw2/toolchain/VC71_3077 --strip-components=1 \
@@ -65,7 +77,7 @@ RUN set -euo pipefail \
     && rm -rf /tmp/bundle
 
 # Generate M2 Toolchain.stamp covering all 7 VC 7.1 binaries plus VC 6.0 SP5 compiler binaries.
-RUN set -euo pipefail \
+RUN set -eu \
     && { \
         for f in cl.exe c1.dll c1xx.dll c2.dll mspdb71.dll MSVCR71.dll MSVCP71.dll; do \
             path="$(find /opt/bw2/toolchain/VC71_3077 -iname "$f" -print -quit)"; \

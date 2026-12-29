@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Patch decompals/wibo's pathFromWindows() to support WIBO_DRIVE_<X> drive roots.
+r"""Patch decompals/wibo's pathFromWindows() to support WIBO_DRIVE_<X> drive roots.
 
 When WIBO_DRIVE_E=/tmp/sandbox/e_root is set, Windows paths beginning with
 `E:\...` or `e:/...` resolve to `/tmp/sandbox/e_root/...` on the host while
