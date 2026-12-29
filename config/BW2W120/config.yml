@@ -1,0 +1,17 @@
+object_base: orig/BW2W120
+name: white
+object: ../../build/BW2W120/white-preprocessed.exe
+hash: e5e7fb9c38f3a8d5d86292c2f2bbf0119b765a3b
+symbols: config/BW2W120/symbols.txt
+splits: config/BW2W120/splits.txt
+linker_version: "7.10"
+generate_imports: true
+
+block_relocations:
+# Overlapping abs32 candidates straddling `call operator new` (0x00ad43c3) / `call 0x00989e40` + `push 0`
+  - source: 0x00438A38
+  - source: 0x00455A4E
+  - source: 0x006A843B
+  - source: 0x006A90CB
+  - source: 0x006AAE3B
+  - source: 0x006B2E3B

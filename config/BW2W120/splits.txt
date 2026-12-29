@@ -1,0 +1,8 @@
+Sections:
+	.text       type:code align:4096
+	.rdata      type:rodata align:4096
+	.data       type:data align:4096
+	.bss        type:bss vaddr:0x0178D000 end:0x02401894
+	_PDATA      type:rodata align:4096
+	.tls        type:data align:4096
+	.rsrc       type:rodata align:4096
