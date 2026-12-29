@@ -17,7 +17,7 @@ A hash can pass with extracted objects. Record which units actually linked from 
 
 **M2 — Prove source paths and compiler identity.** On x86-64 Spot hosts (c7i/c7a), verify `CONFIG_IA32_EMULATION=y`. Pin a patched wibo that maps `WIBO_DRIVE_E=<sandbox>/e_root` per job. Stage the file under that root and pass the literal `E:\builds\1448.0.63122\white\…` source token to the compiler. For a relative token such as `.\LHGenLog.cpp`, set the recorded `cl_dir` and preserve the spelling. Teach `CompileJob` and staging to carry both fields. Reject a generic `work.cpp`, `/FC`, and any emitted file string that differs from the target.
 
-Pin VC 7.1 RTM `cl 13.10.3077`, `c1.dll`, `c1xx.dll`, `c2.dll`, `mspdb71.dll`, `MSVCR71.dll` and `MSVCP71.dll` in the private worker image and `Toolchain.stamp`. Include VC6 SP5 for the proven islands. Give each concurrent compile a private `/Fd<tmp>\vc71.pdb`. Verify both literal path modes and concurrent compiles before accepting the image.
+Pin VC 7.1 RTM `cl 13.10.3077`, `c1.dll`, `c1xx.dll`, `c2.dll`, `mspdb71.dll`, `MSVCR71.dll` and `MSVCP71.dll` in the private worker image and `Toolchain.stamp` (see [`infra/worker-image/`](../infra/worker-image/README.md) for the `Dockerfile`, `patch_wibo_drive_e.py`, and `verify-m2.sh` certification harness). Include VC6 SP5 for the proven islands. Give each concurrent compile a private `/Fd<tmp>\vc71.pdb`. Verify both literal path modes and concurrent compiles before accepting the image.
 
 ## Three execution waves
 
@@ -61,7 +61,7 @@ Run whole-file clang-format 22 checks, `tools/review-lint.py origin/main --fail`
 
 The Mac oracle retains the 195,744 defined section symbols from the [verified 1.0.1 member](wave4/report_4_3_g26_g27_closure.md). Read the i386 Mach-O LC_SYMTAB in nlist order, keep N_SECT rows with a section and VA, and stable-sort by VA. The uniform .text tag is a lookup convention. Preserve duplicate internal spellings at distinct addresses. Omit undefined and absolute entries and all image bytes. The 67 tab-separated exclusion rows come from the discrepancy group in `abi_reconciliation_v12.tsv`. Each contains white VA, Mac VA and withdrawn signature. Reject those pairs and suppress the prior name at generation even when a comment omits a numeric Mac VA. Preserve independently proven replacement identities.
 
-Run a separate 32-bit MS-compatible Clang AST pass with C++03 and `/Zc:wchar_t-` semantics over the compile database. Check actual bool and enum types, casts, member and parameter naming, anonymous layout access, newly introduced helpers, include DAG and C5 virtual ownership. Require `mac_is_weak=1`, COMDAT ANY emission before `??_G` in the owner, known return type, named fields and zero consumer regressions for inline virtuals. The lexer cannot certify these semantic checks.
+Run `tools/clang-ast-lint.py origin/main --fail` (32-bit MS-compatible Clang AST pass with C++03 and `/Zc:wchar_t-` semantics over `compile_commands.json`). It checks actual bool and enum types, casts, member and parameter naming, anonymous layout access, newly introduced helpers, include DAG and C5 virtual ownership (requiring `mac_is_weak=1`, COMDAT ANY emission before `??_G` in the owner, known return type, named fields and zero consumer regressions for inline virtuals). The lexer cannot certify these semantic checks.
 
 ### Layer 3 — Readability reviewer, then repeat Layer 2
 
