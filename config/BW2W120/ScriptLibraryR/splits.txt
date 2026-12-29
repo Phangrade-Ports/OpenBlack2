@@ -5,6 +5,9 @@ Sections:
 	.bss        type:bss vaddr:0x10095000 end:0x1009DB04
 	.rsrc       type:rodata align:4096
 
+ScriptLibrary/ScriptLibraryExports.cpp:
+	.text       start:0x10004160 end:0x1000417D
+
 zlib/uncompr.c:
 	.text       start:0x100333E0 end:0x10033480
 	.rdata      start:0x10056824 end:0x1005682C

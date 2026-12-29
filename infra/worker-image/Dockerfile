@@ -41,7 +41,14 @@ RUN dpkg --add-architecture i386 \
         python3-pip \
         tar \
         zstd \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && python3 -m pip install --no-cache-dir --break-system-packages \
+        capstone==5.0.9 \
+        pefile==2024.8.26 \
+        psutil==7.2.2 \
+        pyelftools==0.33 \
+        pytest==8.4.2 \
+        clang-format==22.1.8
 
 COPY --from=wibo-builder /usr/local/bin/wibo /usr/local/bin/wibo
 COPY verify-m2.sh /opt/bw2/verify-m2.sh

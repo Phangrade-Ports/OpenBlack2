@@ -79,7 +79,8 @@ CAST_KINDS = {
 }
 
 INCLUDE_RE = re.compile(r'^\s*#\s*include\s+"([^"]+)"', re.M)
-ADDR_COMMENT_RE = re.compile(r"//\s*BW2W120\s+[0-9a-f]{8}\b")
+ADDR_COMMENT_RE = re.compile(r"//\s*BW2W120\s+([0-9a-f]{8})\b")
+FUNC_DECL_KINDS = ("FunctionDecl", "CXXMethodDecl", "CXXConstructorDecl", "CXXDestructorDecl")
 
 
 def find_clang(override: str | None = None) -> Path:
@@ -348,6 +349,57 @@ def _has_body(node: dict) -> bool:
     return any(c.get("kind") == "CompoundStmt" for c in node.get("inner") or ())
 
 
+def _split_top_level_args(args_str: str) -> list[str]:
+    """Split a C++ parameter list on top-level commas outside <...> and (...)."""
+    s = args_str.strip()
+    if not s or s == "void":
+        return []
+    parts: list[str] = []
+    depth_angle = 0
+    depth_paren = 0
+    start = 0
+    for idx, ch in enumerate(s):
+        if ch == "<":
+            depth_angle += 1
+        elif ch == ">" and depth_angle > 0:
+            depth_angle -= 1
+        elif ch == "(":
+            depth_paren += 1
+        elif ch == ")" and depth_paren > 0:
+            depth_paren -= 1
+        elif ch == "," and depth_angle == 0 and depth_paren == 0:
+            parts.append(s[start:idx].strip())
+            start = idx + 1
+    parts.append(s[start:].strip())
+    return parts
+
+
+def _normalize_param_type(type_str: str) -> str:
+    """Normalize a C++ parameter type string for semantic ABI comparison."""
+    s = type_str.strip()
+    s = re.sub(r"\b(?:struct|class|enum)\s+", "", s)
+    s = re.sub(r"\s+", " ", s)
+    s = re.sub(r"\s*([*&,<>( )])\s*", r"\1", s)
+    # Collapse trailing parameter name if present in a signature string (e.g. 'int count').
+    return s
+
+
+def _params_match_signature(params: list[dict], sig_args: str) -> bool:
+    expected = [_normalize_param_type(a) for a in _split_top_level_args(sig_args)]
+    if len(params) != len(expected):
+        return False
+    for p, exp in zip(params, expected):
+        tinfo = p.get("type") or {}
+        candidates = {
+            _normalize_param_type(tinfo.get("qualType", "")),
+            _normalize_param_type(tinfo.get("desugaredQualType", "")),
+        }
+        candidates.discard("")
+        if exp not in candidates:
+            return False
+    return True
+
+
 def _normalize_path(p: str | None) -> Path | None:
     if not p:
         return None
@@ -387,7 +439,7 @@ def analyze_ast(
             enum_names.add(name)
             if record_stack:
                 enum_names.add("::".join(record_stack + [name]))
-        if kind in ("FunctionDecl", "CXXMethodDecl") and name and cur_file_p1 and cur_file_p1 != target_resolved:
+        if kind in FUNC_DECL_KINDS and name and cur_file_p1 and cur_file_p1 != target_resolved:
             qname = "::".join(record_stack + [name]) if record_stack else name
             header_decl_names.add(qname)
             header_decl_names.add(name)
@@ -397,7 +449,8 @@ def analyze_ast(
 
     collect(ast, [])
 
-    # Build quick lookup for withdrawn ABI method names.
+    # Build quick lookup for withdrawn ABI exclusions keyed by Windows VA.
+    excluded_by_win: dict[int, tuple[int, str]] = {win: (mac, sig) for win, mac, sig in abi_exclusions}
     excluded_sigs = [sig for _, _, sig in abi_exclusions]
 
     # Second pass: semantic checks on nodes located in target_resolved.
@@ -420,25 +473,33 @@ def analyze_ast(
             cur_line = int(begin["line"])
         return cur_file, cur_line
 
-    def has_addr_comment_above(line_no: int) -> bool:
+    def win_va_above(line_no: int) -> int | None:
         for idx in range(max(0, line_no - 3), min(len(source_lines), line_no)):
-            if ADDR_COMMENT_RE.search(source_lines[idx]):
-                return True
-        return False
+            m = ADDR_COMMENT_RE.search(source_lines[idx])
+            if m:
+                return int(m.group(1), 16)
+        return None
 
-    def symbol_is_backed(name: str, qname: str, line_no: int) -> bool:
-        if has_addr_comment_above(line_no):
+    def symbol_is_backed(kind: str, name: str, qname: str, line_no: int) -> bool:
+        if win_va_above(line_no) is not None:
             return True
         if name in known_symbols or f"_{name}" in known_symbols:
             return True
-        # Check demangled/mangled suffix containment for C++ methods in BW2W120 / BW2M101.
+        # Check demangled/mangled prefixes for C++ methods, ctors, and dtors in BW2W120 / BW2M101.
         parts = qname.split("::")
         if len(parts) >= 2:
             cls, meth = parts[-2], parts[-1]
-            msvc_prefix = f"?{meth}@{cls}@"
-            itanium_frag = f"{len(cls)}{cls}{len(meth)}{meth}"
+            if kind == "CXXConstructorDecl" or meth == cls:
+                msvc_prefixes = (f"??0{cls}@",)
+                itanium_frags = (f"{len(cls)}{cls}C1", f"{len(cls)}{cls}C2")
+            elif kind == "CXXDestructorDecl" or meth.startswith("~"):
+                msvc_prefixes = (f"??1{cls}@",)
+                itanium_frags = (f"{len(cls)}{cls}D0", f"{len(cls)}{cls}D1", f"{len(cls)}{cls}D2")
+            else:
+                msvc_prefixes = (f"?{meth}@{cls}@",)
+                itanium_frags = (f"{len(cls)}{cls}{len(meth)}{meth}",)
             for sym in known_symbols:
-                if sym.startswith(msvc_prefix) or itanium_frag in sym:
+                if sym.startswith(msvc_prefixes) or any(frag in sym for frag in itanium_frags):
                     return True
         return False
 
@@ -467,12 +528,16 @@ def analyze_ast(
             in_target
             and is_impl
             and not is_implicit
-            and kind in ("FunctionDecl", "CXXMethodDecl")
+            and kind in FUNC_DECL_KINDS
             and _has_body(node)
             and name not in ("main", "WinMain", "DllMain")
         ):
             qname = "::".join(record_stack + [name]) if record_stack else name
-            if qname not in header_decl_names and not symbol_is_backed(name, qname, line_no):
+            if (
+                not node.get("previousDecl")
+                and qname not in header_decl_names
+                and not symbol_is_backed(kind, name, qname, line_no)
+            ):
                 hits.append((line_no, f"newly introduced unbacked helper '{qname}' in implementation"))
 
         # 3. C5 inline virtual ownership check in headers.
@@ -506,17 +571,25 @@ def analyze_ast(
                     if sdel_sym is not None and m_sec > obj_comdats[sdel_sym][0]:
                         hits.append((line_no, f"C5 inline virtual '{qname}' emitted after ??_G{cls}"))
 
-        # 4. Semantic ABI exclusion check (catches withdrawn methods regardless of typedefs).
-        if in_target and not is_implicit and kind in ("FunctionDecl", "CXXMethodDecl") and name:
+        # 4. Semantic ABI exclusion check (catches withdrawn methods regardless of typedefs,
+        # without falsely rejecting non-withdrawn overloads of the same arity).
+        if in_target and not is_implicit and kind in FUNC_DECL_KINDS and name:
             qname = "::".join(record_stack + [name]) if record_stack else name
-            for sig in excluded_sigs:
-                sig_head = sig.split("(", 1)[0].strip()
-                if sig_head.endswith(qname) and "::" in qname:
-                    # Only flag if the source line actually carries a suppressed Mac VA or matches arity.
-                    params = [c for c in node.get("inner") or () if c.get("kind") == "ParmVarDecl"]
-                    sig_args = sig.split("(", 1)[1].rsplit(")", 1)[0].strip()
-                    expected_arity = 0 if sig_args in ("", "void") else sig_args.count(",") + 1
-                    if len(params) == expected_arity:
+            win_va = win_va_above(line_no)
+            if win_va is not None and win_va not in excluded_by_win:
+                candidates_sigs: list[str] = []
+            elif win_va is not None and win_va in excluded_by_win:
+                candidates_sigs = [excluded_by_win[win_va][1]]
+            else:
+                candidates_sigs = excluded_sigs
+            params = [c for c in node.get("inner") or () if c.get("kind") == "ParmVarDecl"]
+            for sig in candidates_sigs:
+                sig_head, _, sig_rest = sig.partition("(")
+                if not sig_rest or "::" not in qname:
+                    continue
+                if sig_head.strip().endswith(qname):
+                    sig_args = sig_rest.rsplit(")", 1)[0]
+                    if _params_match_signature(params, sig_args):
                         hits.append((line_no, f"AST signature matches withdrawn ABI exclusion '{sig}'"))
                         break
 
