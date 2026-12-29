@@ -22,6 +22,7 @@ Place copyrighted game binaries and SDK/compiler files in gitignored local direc
 ## Repository Layout
 
 - `AGENTS.md` — Engineering standards, clean-room firewall, VC 7.1 rules, and PR checklist.
+- [Swarm and quality process](docs/SWARM_AND_QUALITY_PROCESS.md) — AWS execution waves, promotion criteria and review gates.
 - `config/BW2W120/` — Module configs (`config.yml`, `splits.txt`, `symbols.txt`, `build.sha1`).
 - `docs/` — Clean-room architectural specs, Wave 3–4 readiness reports, and retail v1.2 OEP verification.
 - `src/` / `include/` — Reconstructed C++ source and headers (plus unmodified open-source third-party libraries such as `src/zlib/`).
