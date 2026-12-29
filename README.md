@@ -29,6 +29,17 @@ Place copyrighted game binaries and SDK/compiler files in gitignored local direc
 
 ## Setup
 
+With the prerequisite bundle (`BW2-Decomp` folder or `.zip` from Google Drive):
+
+```bash
+python tools/setup_from_bundle.py "<path-to-BW2-Decomp-or-zip>"
+ninja
+```
+
+`setup_from_bundle.py` verifies `SHA256SUMS`, unpacks `orig/BW2W120/`, `build/compilers/`, `build/tools/`, and `.work/reference/`, configures git's `dtk-symbols` merge driver, generates `build.ninja`, and verifies `ScriptLibraryR.dll`. Run `ninja` to also build and verify `white-merged.exe`.
+
+Manual setup (if binaries/tools are already placed locally):
+
 ```bash
 python tools/setup-merge-drivers.py
 python configure.py
