@@ -4,3 +4,52 @@ Sections:
 	.data       type:data align:4096
 	.bss        type:bss vaddr:0x10095000 end:0x1009DB04
 	.rsrc       type:rodata align:4096
+
+zlib/uncompr.c:
+	.text       start:0x100333E0 end:0x10033480
+	.rdata      start:0x10056824 end:0x1005682C
+
+zlib/compress.c:
+	.text       start:0x10033480 end:0x10033550
+
+zlib/inflate.c:
+	.text       start:0x10033550 end:0x10033C70
+	.rdata      start:0x1005682C end:0x100568A0
+
+zlib/deflate.c:
+	.text       start:0x10033C70 end:0x10035570
+	.rdata      start:0x100568A0 end:0x10056950
+	.data       start:0x10091E3C end:0x10091E40
+
+zlib/infblock.c:
+	.text       start:0x10035570 end:0x10036230
+	.rdata      start:0x10056950 end:0x10056A10
+
+zlib/adler32.c:
+	.text       start:0x10036230 end:0x10036360
+
+zlib/zutil.c:
+	.text       start:0x10036360 end:0x100363C0
+	.rdata      start:0x10056A10 end:0x10056A80
+	.data       start:0x10091E40 end:0x10091E68
+
+zlib/trees.c:
+	.text       start:0x100363C0 end:0x10037E90
+	.rdata      start:0x10056A80 end:0x100574B8
+	.data       start:0x10091E68 end:0x10091EA8
+
+zlib/infcodes.c:
+	.text       start:0x10037E90 end:0x100385C0
+	.rdata      start:0x100574B8 end:0x100574F0
+
+zlib/inftrees.c:
+	.text       start:0x100385C0 end:0x10038CF0
+	.rdata      start:0x100574F0 end:0x10057800
+	.data       start:0x10091EA8 end:0x10092FB0
+
+zlib/infutil.c:
+	.text       start:0x10038CF0 end:0x10038E10
+	.data       start:0x10092FB0 end:0x10092FF4
+
+zlib/inffast.c:
+	.text       start:0x10038E10 end:0x10039164
