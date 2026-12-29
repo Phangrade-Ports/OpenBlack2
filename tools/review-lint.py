@@ -1,41 +1,22 @@
 #!/usr/bin/env python3
 
-"""List added source lines that often draw maintainer review comments.
-
-Scans the lines a branch adds under src/ and include/ (committed and uncommitted,
-compared with the merge base of BASE) for patterns covered by AGENTS.md:
-
-  - bool32_t-style values compared with or returned as 0/1, TRUE/FALSE, ToBeDeleted(int ...)
-  - literal bit masks and shifts, sentinel/max values, pi-derived float literals
-  - placeholder names (field_0x..., param_N, fn_..., fVar1) and address- or
-    offset-suffixed names (GetDistanceInMetres_0074cd50, Material0x58)
-  - comments other than address, `// Inliner IL size`, `#endif // VERSION_...`,
-    the empty trailing `//` that keeps table entries one per line, and the
-    existing section headers (`// Static methods`, `// Forward Declares`, ...)
-  - C casts to integer, float and Boolean types
-
-This is a reviewer's aid, not a CI gate: many hits are fine (a 0/1 compare on a
-real int, a cast the codegen needs). Read every hit and fix it or know why it
-stays.
-
-  python tools/review-lint.py                  # against origin/main
-  python tools/review-lint.py HEAD~1           # just the last commit
-  python tools/review-lint.py main src/Black/Town.cpp --fail
-"""
+"""Check added C++ lines and untracked sources against the BW2 review charter."""
 
 import argparse
+from pathlib import Path
 import re
 import subprocess
 import sys
 
+from check_addr_comments import FORM
+from cpp_lex import Source, is_source
+
 STYLE = "AGENTS.md Style"
 RULES = "AGENTS.md Rules from maintainer review"
-NAMING = "AGENTS.md Naming and values"
-COMMENTS = "AGENTS.md Comments & annotations"
 
 CAST_TYPES = r"(?:const\s+)?(?:unsigned\s+|signed\s+)?(?:u?int(?:8|16|32|64)_t|int|long|short|char|float|double|bool32_t)"
 
-# (pattern, message); applied to the code part of the line (before any //).
+# Applied to the masked file so a cast or expression can cross physical lines.
 CODE_CHECKS = [
     (r"(?:==|!=)\s*[01]\b(?!\.)", f"compare with 0/1: a bool32_t compares with true/false, an enum with its enumerators ({STYLE})"),
     (r"\breturn\s+[01]\s*;", f"return 0/1: a bool32_t function returns true/false; otherwise name the value ({STYLE})"),
@@ -57,47 +38,87 @@ CODE_CHECKS = [
     (r"\b[A-Za-z]\w*_(?:0x)?[0-9a-fA-F]{6,8}\b", f"address-suffixed name: find the real or a clear name ({RULES})"),
     (r"\b(?!field_)[A-Za-z_]\w*0x[0-9a-fA-F]{2,}\b", f"offset in a name: name the member by its role ({RULES})"),
     (rf"\(\s*{CAST_TYPES}\s*\)\s*(?!const\b)[\w(]", f"C cast: often hides a wrong declaration; keep only if codegen needs it ({STYLE})"),
+    (r"\(\s*(?:[\w:]+\s+)*[\w:]+(?:\s*<[^;{}()]*>)?\s*(?:\*\s*(?:(?:const|volatile)\s*)?)+\)\s*[\w(*&@]",
+     "pointer C cast"),
+    (r"\b(?:reinterpret|const|static|dynamic)_cast\s*<", "C++ cast"),
+    (r"\b(?:u?int(?:8|16|32|64)_t|int|long|short|char|float|double|bool32_t)\s*\(", "functional cast"),
+    (r"\bthis\s*-\s*(?:this\s*->\s*)?GetInfo\s*\(|\bthis\s*[+-]\s*(?:0[xX])?\d",
+     "raw this arithmetic"),
+    (r"(?:\*\s*\)|\b(?:reinterpret|const|static)_cast\s*<[^;{}]*\*>)[^;{}]*?[+-]\s*0[xX][\da-fA-F]+",
+     "raw cast pointer offset"),
+    (r"\b(?:[av]\d+|result|(?:UNKNOWN|DUMMY)_\d+|(?i:unk|pad|gap)\w*|arg\d\w*|[mg]_\w+)\b",
+     "placeholder or prefixed name"),
+    (r"\b(?:auto|nullptr|__LINE__|__FILE__)\b|^[ \t]*#[ \t]*line\b", "forbidden language feature or source macro"),
+    (r"^[ \t]*#[ \t]*define[ \t]+(?:(?:\w+_)?SHIFT\b|\w+[ \t]+[^\n]*?(?:\b\d|\.\d|<<|>>))",
+     "magic value or shift constant in #define"),
 ]
 
-ALLOWED_LINE_COMMENT = re.compile(
-    r"//(?:\s*$"
-    r"|\s*BW2[WM]\d{3}\b"
-    r"|\s*clang-format (?:on|off))"
-)
-ALLOWED_BLOCK_COMMENT = re.compile(r"/\*\s*(?:For\b|BW2_DECOMP_\w+\s*\*/)")
+# Exact (repository path, declaration) pairs, only for proven single-user free globals.
+EXTERN_ALLOWLIST = set()
 
 
-def added_lines(base, paths):
-    merge_base = subprocess.run(
-        ["git", "merge-base", base, "HEAD"], capture_output=True, text=True, check=True
-    ).stdout.strip()
-    diff = subprocess.run(
-        ["git", "diff", "-U0", "--no-color", merge_base, "--"] + paths, capture_output=True, text=True, check=True
-    ).stdout
-    path, line_no = None, 0
-    for line in diff.splitlines():
-        if line.startswith("+++ "):
-            path = line[6:] if line.startswith("+++ b/") else None
-        elif line.startswith("@@"):
-            line_no = int(re.search(r"\+(\d+)", line).group(1))
-        elif line.startswith("+") and path:
-            yield path, line_no, line[1:]
-            line_no += 1
+def changed_files(base, paths):
+    def git(*args):
+        return subprocess.check_output(["git", *args]).decode("utf-8", "surrogateescape")
+
+    merge_base = git("merge-base", base, "HEAD").strip()
+    tracked = git("diff", "--name-only", "-z", "--diff-filter=ACMRT", merge_base, "--", *paths)
+    untracked = git("ls-files", "--others", "--exclude-standard", "-z", "--", *paths)
+    for path in tracked.split("\0"):
+        if not path or not is_source(path):
+            continue
+        # Request one diff per file to keep Git's quoting of filenames out of the parser.
+        diff = git("--literal-pathspecs", "diff", "--no-ext-diff", "--no-color", "-U0", merge_base, "--", path)
+        added = set()
+        for first, count in re.findall(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", diff, re.M):
+            added.update(range(int(first), int(first) + int(count or 1)))
+        if added:
+            yield path, added
+    for path in untracked.split("\0"):
+        if path and is_source(path):
+            yield path, None
 
 
-def check(code):
-    messages = []
-    body, _, _ = code.partition("//")
-    for pattern, message in CODE_CHECKS:
-        if re.search(pattern, body):
-            messages.append(message)
-    comment = re.search(r"//.*", code)
-    if comment and not ALLOWED_LINE_COMMENT.match(comment.group(0)):
-        messages.append(f"comment: only BW2 address comments, table `//`, and clang-format toggles ({COMMENTS})")
-    block = re.search(r"/\*.*", body)
-    if block and not ALLOWED_BLOCK_COMMENT.match(block.group(0)):
-        messages.append(f"block comment: only `/* For ... */` include notes and `#endif /* BW2_DECOMP_... */` ({COMMENTS})")
-    return messages
+def check(path, source, added):
+    def changed(first, last):
+        return next((n for n in range(first, last + 1) if added is None or n in added), None)
+
+    for first, last, token in source.comments:
+        line = changed(first, last)
+        if not line:
+            continue
+        original = source.lines[first - 1].strip()
+        if first == last and (
+            FORM.fullmatch(original)
+            or token.strip() in ("// clang-format on", "// clang-format off")
+            or (token.strip() == "//" and original != "//")
+            or re.fullmatch(r"#endif\s+/\* BW2_DECOMP_\w+_INCLUDED_H \*/", original)
+        ):
+            continue
+        yield line, "forbidden source commentary"
+
+    checks = CODE_CHECKS.copy()
+    if Path(path).suffix.lower() in (".cpp", ".cc", ".cp", ".cxx", ".c++"):
+        checks.extend([(r"^[ \t]*#[ \t]*pragma\b", "#pragma in implementation"),
+                       (r"\bextern\b", "extern in implementation")])
+    for pattern, message in checks:
+        for match in re.finditer(pattern, source.code, re.M):
+            line = changed(source.line(match.start()), source.line(match.end() - 1))
+            if not line:
+                continue
+            if match.group() == "extern" and (path, source.lines[line - 1].strip()) in EXTERN_ALLOWLIST:
+                continue
+            yield line, message
+
+    labels = {}
+    for match in re.finditer(r"(?:^|[;{}:])\s*([A-Za-z_]\w*)\s*:(?!:)", source.code, re.M):
+        labels.setdefault(match[1], source.line(match.start(1)))
+    for match in re.finditer(r"\bgoto\s+(\w+)\s*;", source.code):
+        first = source.line(match.start())
+        last = source.line(match.end() - 1)
+        target = labels.get(match[1])
+        if target is not None and target <= first and (changed(first, last) or changed(target, target)):
+            yield first, "backward goto"
 
 
 def main():
@@ -108,8 +129,10 @@ def main():
     args = parser.parse_args()
 
     hits = 0
-    for path, line_no, code in added_lines(args.base, args.paths):
-        for message in check(code):
+    for path, added in changed_files(args.base, args.paths):
+        source = Source(Path(path).read_text(encoding="utf-8-sig", errors="surrogateescape"))
+        for line_no, message in sorted(set(check(path, source, added))):
+            code = source.lines[line_no - 1]
             print(f"{path}:{line_no}: {message}\n    {code.strip()}")
             hits += 1
     print(f"{hits} hit(s)")

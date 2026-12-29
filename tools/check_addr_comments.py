@@ -1,121 +1,131 @@
 #!/usr/bin/env python3
-"""Check per-symbol address comments in src/ and include/ (BW2 C1 contract).
+"""Validate BW2 address comments against the two Windows images and the Mac oracle."""
 
-Every comment that starts with a BW2 version tag must be on a line of its own in one of:
-
-    // BW2W120 <white_va_or_word> [BW2M101 <mac_va_or_word>]
-    // BW2W120 <dll_va_or_word> (ScriptLibraryR) [BW2M101 <mac_va_or_word>]
-
-where:
-  <va_or_word> is 8 lowercase hex digits or one of: inlined purecall null
-  (never `icf`: ICF-folded functions write their actual shipped BW2W120 hex VA).
-
-Shared L3 declarations present in both `white` and `ScriptLibraryR.dll` stack two lines.
-"""
-
-import os
+from pathlib import Path
 import re
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-VENDORED_DIRS = {
-    os.path.join(ROOT, "src", name)
-    for name in ("zlib", "jpeg", "ogg", "vorbis", "qhull", "bink", "boost")
-}
+from cpp_lex import Source, is_source
 
+ROOT = Path(__file__).resolve().parents[1]
 WORDS = ("inlined", "purecall", "null")
 TAGGED = re.compile(r"//\s*BW2(?:W\d{3}|WBG|M\d{3}|MBG)\b")
 SYM = re.compile(r"^\S+\s*=\s*\.[A-Za-z0-9_$.]+:0x([0-9A-Fa-f]+);")
-WORD_RE = r"(?:[0-9a-f]{8}|" + "|".join(map(re.escape, WORDS)) + r")"
+VALUE = r"(?:[0-9a-f]{8}|" + "|".join(WORDS) + r")"
+FORM = re.compile(
+    rf"// BW2W120 (?P<win>{VALUE})(?: \((?P<mod>ScriptLibraryR)\))?(?: BW2M101 (?P<mac>{VALUE}))?"
+)
 
 
-def load_addresses(path):
-    out = set()
-    if not os.path.isfile(path):
-        return out
-    with open(path, errors="ignore") as f:
-        for line in f:
-            m = SYM.match(line)
-            if m:
-                out.add(int(m.group(1), 16))
-    return out
+def load_addresses(directory):
+    path = directory / "symbols.txt"
+    with path.open(encoding="utf-8") as stream:
+        addresses = {int(m[1], 16) for line in stream if (m := SYM.match(line))}
+    if not addresses:
+        raise ValueError(f"no symbols in {path}")
+    return addresses
 
 
-def win_modules(version):
-    base = os.path.join(ROOT, "config", version)
-    if not os.path.isdir(base):
-        return []
-    return sorted(d for d in os.listdir(base) if os.path.isfile(os.path.join(base, d, "symbols.txt")))
+def load_exclusions(path):
+    # Wave 4 withdraws the specific binding. The same Windows VA may later
+    # acquire an independently verified identity.
+    excluded = {}
+    for row in path.read_text(encoding="utf-8").splitlines():
+        win, mac, signature = row.split("\t")
+        excluded[int(win, 16)] = (int(mac, 16), signature)
+    if len(excluded) != 67:
+        raise ValueError(f"expected 67 distinct Windows VAs in {path}")
+    return excluded
 
 
-def source_files():
-    for top in ("src", "include"):
-        top_dir = os.path.join(ROOT, top)
-        if not os.path.isdir(top_dir):
+def repeats_signature(source, line, signature):
+    """Catch a literal withdrawn prototype even with a missing or symbolic Mac VA.
+
+    Compare the method and argument types, allowing parameter names and the
+    enclosing class to supply the qualification. Typedef resolution needs the AST.
+    """
+    start = source.starts[line] if line < len(source.starts) else len(source.code)
+    declaration = re.split(r"[;{}]", source.code[start:], maxsplit=1)[0]
+    # The final argument list follows any template and operator qualifiers.
+    qualified, _, args = signature.rpartition("(")
+    name = qualified.rsplit("::", 1)[-1].split()[-1]
+    match = re.search(r"(?<!\w)" + re.escape(name) + r"\s*\(([^()]*)\)", declaration)
+    if not match:
+        return False
+    qualifier = re.search(r"([\w:]+)::\s*$", declaration[:match.start()])
+    if qualifier and not qualified.endswith(qualifier[1] + "::" + name):
+        return False
+
+    def tokens(text):
+        return re.findall(r"\w+|::|\S", text)
+
+    actual = tokens(match[1])
+    expected = tokens(args.split(")", 1)[0])
+    if not expected:
+        return actual in ([], ["void"])
+    # A declarator may add one identifier at the end of each parameter.
+    pos = 0
+    for token in expected:
+        if token == "," and pos < len(actual) and actual[pos].isidentifier():
+            pos += 1
+        if pos == len(actual) or actual[pos] != token:
+            return False
+        pos += 1
+    return pos == len(actual) or (pos + 1 == len(actual) and actual[pos].isidentifier())
+
+
+def problems(source, windows, macs, excluded):
+    previous = None
+    for first, last, token in source.comments:
+        if not TAGGED.match(token):
             continue
-        for dirpath, dirs, files in os.walk(top_dir):
-            if dirpath in VENDORED_DIRS:
-                dirs[:] = []
-                continue
-            for name in files:
-                if name.endswith((".h", ".hpp", ".cpp", ".c", ".inl")):
-                    yield os.path.join(dirpath, name)
+        match = FORM.fullmatch(source.lines[first - 1].strip())
+        if not match or first != last:
+            yield first, "expected // BW2W120 <w> [(ScriptLibraryR)] [BW2M101 <m>]"
+            continue
+        module = match["mod"] or "white"
+        if previous and previous[0] == first - 1 and (previous[1], module) != ("white", "ScriptLibraryR"):
+            yield first, "shared declarations stack white then ScriptLibraryR"
+        previous = (first, module)
+        win = None if match["win"] in WORDS else int(match["win"], 16)
+        mac = None if not match["mac"] or match["mac"] in WORDS else int(match["mac"], 16)
+        if win is not None and win not in windows[module]:
+            yield first, f"BW2W120 {win:08x} is not a symbol in {module}"
+        if mac is not None and mac not in macs:
+            yield first, f"BW2M101 {mac:08x} is not a symbol"
+        if module == "white" and win in excluded:
+            suppressed, signature = excluded[win]
+            if mac == suppressed or repeats_signature(source, last, signature):
+                yield first, f"suppressed ABI binding {win:08x} / {suppressed:08x} ({signature})"
 
 
 def main(argv):
-    mods = win_modules("BW2W120")
-    mod_part = (r"(?: \((?P<mod>" + "|".join(map(re.escape, mods)) + r")\))?") if mods else ""
-    form = re.compile(
-        r"^\s*// BW2W120 (?P<win>"
-        + WORD_RE
-        + r")"
-        + mod_part
-        + r"(?: BW2M101 (?P<mac>"
-        + WORD_RE
-        + r"))?$"
-    )
-
-    win_addrs = {None: load_addresses(os.path.join(ROOT, "config", "BW2W120", "symbols.txt"))}
-    for mod in mods:
-        win_addrs[mod] = load_addresses(os.path.join(ROOT, "config", "BW2W120", mod, "symbols.txt"))
-    mac_addrs = load_addresses(os.path.join(ROOT, "config", "BW2M101", "symbols.txt"))
-
-    errors = 0
-    files = [os.path.abspath(a) for a in argv] or sorted(source_files())
-    for path in files:
-        if any(path.startswith(v + os.sep) for v in VENDORED_DIRS):
-            continue
-        rel = os.path.relpath(path, ROOT)
-        with open(path, errors="ignore") as f:
-            lines = f.read().split("\n")
-        for no, line in enumerate(lines, 1):
-            tag = TAGGED.search(line)
-            if not tag:
-                continue
-            m = form.match(line)
-            if not m:
-                why = "trailing a line of code" if line[: tag.start()].strip() else "not in the canonical form"
-                print(f"{rel}:{no}: error: {why}: {line.strip()}")
-                errors += 1
-                continue
-            win = m.group("win")
-            mod = m.group("mod") if mods else None
-            mac = m.group("mac")
-            if win not in WORDS and win_addrs.get(mod) and int(win, 16) not in win_addrs[mod]:
-                where = f"config/BW2W120/{mod}/symbols.txt" if mod else "config/BW2W120/symbols.txt"
-                print(f"{rel}:{no}: error: BW2W120 {win} is not a symbol in {where}")
-                errors += 1
-            if mac and mac not in WORDS and mac_addrs and int(mac, 16) not in mac_addrs:
-                print(f"{rel}:{no}: error: BW2M101 {mac} is not a symbol in config/BW2M101/symbols.txt")
-                errors += 1
-
-    if errors:
-        print(
-            f"\n{errors} address comment problem(s). Format: "
-            "// BW2W120 <w> [(ScriptLibraryR)] [BW2M101 <m>]"
-        )
+    win = ROOT / "config/BW2W120"
+    try:
+        macs = load_addresses(ROOT / "config/BW2M101")
+        windows = {"white": load_addresses(win), "ScriptLibraryR": load_addresses(win / "ScriptLibraryR")}
+        excluded = load_exclusions(win / "abi_exclusions.txt")
+    except (OSError, ValueError) as error:
+        print(f"address tables: {error}", file=sys.stderr)
         return 1
-    print(f"address comments OK ({len(files)} files)")
+
+    files = [Path(a).resolve() for a in argv] or sorted(
+        p for top in ("src", "include") for p in (ROOT / top).rglob("*") if p.is_file()
+    )
+    errors = checked = 0
+    for path in files:
+        rel = path.relative_to(ROOT) if path.is_relative_to(ROOT) else path
+        if not is_source(rel):
+            continue
+        checked += 1
+        source = Source(path.read_text(encoding="utf-8-sig", errors="surrogateescape"))
+        for line, message in problems(source, windows, macs, excluded):
+            print(f"{rel}:{line}: error: {message}")
+            errors += 1
+    if errors:
+        print(f"{errors} address comment problem(s)")
+        return 1
+    print(f"address comments OK ({checked} files)")
     return 0
 
 
