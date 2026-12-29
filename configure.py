@@ -27,7 +27,8 @@ import ninja_syntax  # noqa: E402
 DEFAULT_VERSION = "BW2W120"
 EXE = ".exe" if sys.platform == "win32" else ""
 
-SCRIPTLIB_ZLIB_UNITS = [
+SCRIPTLIB_MATCHING_UNITS = [
+    "ScriptLibrary/ScriptLibraryExports.cpp",
     "zlib/uncompr.c",
     "zlib/compress.c",
     "zlib/inflate.c",
@@ -289,7 +290,7 @@ def generate_ninja(args) -> None:
             variables={"out_dir": sl_dir},
         )
         sl_folded_objs, sl_replacements = compile_units(
-            n, project, "ScriptLibraryR", sl_dir, sl_splits, SCRIPTLIB_ZLIB_UNITS
+            n, project, "ScriptLibraryR", sl_dir, sl_splits, SCRIPTLIB_MATCHING_UNITS
         )
 
         n.build(

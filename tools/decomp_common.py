@@ -62,6 +62,18 @@ def resolve_unit(unit=None, source=None, root=ROOT) -> dict:
     return matches[0]
 
 
+def _find_objdiff_cli(root: Path) -> str:
+    exe = "objdiff-cli.exe" if os.name == "nt" else "objdiff-cli"
+    for candidate in (
+        os.environ.get("OBJDIFF_CLI"),
+        str(root / "build" / "tools" / exe),
+        str(root.parent / "bw1-decomp" / "build" / "tools" / exe),
+    ):
+        if candidate and Path(candidate).is_file():
+            return candidate
+    return exe
+
+
 def run_diff(unit: str, strict=False, root=ROOT) -> dict:
     """Query existing objects; explicitly override relocation comparison mode.
 
@@ -71,8 +83,7 @@ def run_diff(unit: str, strict=False, root=ROOT) -> dict:
     when the selected unit's objects are available; raw explicit fields survive.
     """
     root = Path(root).resolve()
-    executable = os.environ.get("OBJDIFF_CLI", str(root / "build" / "tools" /
-                                 ("objdiff-cli.exe" if os.name == "nt" else "objdiff-cli")))
+    executable = _find_objdiff_cli(root)
     mode = "all" if strict else "data_value"
     result = subprocess.run(
         [executable, "diff", "-c", "functionRelocDiffs=" + mode,

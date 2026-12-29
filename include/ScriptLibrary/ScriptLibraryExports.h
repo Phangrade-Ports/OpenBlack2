@@ -3,6 +3,11 @@
 
 #include "bw2/types.h"
 
+enum ScriptLibraryStatus
+{
+	SCRIPT_LIBRARY_OK = 0
+};
+
 #ifdef __cplusplus
 extern "C"
 {
