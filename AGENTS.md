@@ -103,7 +103,7 @@ Derived from sealed Waves 3–4 (`plan_wave3_prep_blueprint.md`, `wave3/`, `wave
 |---|---|---|---|
 | **`ScriptLibraryR.dll` (Lionhead / VM / zlib)** | `cl 13.10.3077` | `/nologo /c /MT /O2 /G7 /GS /EHsc /GR-` (default x87 — **no `/arch:SSE`**, `/Zc:wchar_t` OFF, `/Zc:forScope` OFF, no PCH) | `dtk coff fold --module ScriptLibraryR` -> `lld-link /DLL /BASE:0x10000000 /OPT:REF /OPT:NOICF /OPT:NOLLDTAILMERGE /SAFESEH` + `post_link_patch.py` PE metadata/Rich/tail-zero normalization |
 | **`white` (Main Game & `LH*` Core)** | `cl 13.10.3077` | `/nologo /c /MT /O2 /G7 /arch:SSE /GR` (**never `/arch:SSE2`**, `/Zc:wchar_t` OFF, `/Zc:forScope` OFF, no PCH; per-unit `/EHsc`, `/GS`, `/Oy`, or `/Ox` where plain-`.text` non-folding of `33 c0 c3` virtuals is proven) | `dtk coff fold` -> `lld-link /BASE:0x00400000 /OPT:REF /OPT:NOICF /OPT:NOLLDTAILMERGE` + `post_link_patch.py` PE metadata/Rich/tail-zero + 26 inverse SafeDisc edits + verified suffix |
-| **VC 6.0 Islands (`TbIME`, `libjpeg 6b`)** | `cl 6.0 SP5` | Match proven BW1 VC6 profile (`/O2 /GX` for `TbIME`, `/Gy` + `/O2` or `/Ox` for `libjpeg 6b`) | Preserved/compiled as Tier 0 verbatim objects |
+| **VC 6.0 Islands (`TbIME`, `libjpeg 6b`)** | `cl 6.0 SP5` | Match proven BW1 VC6 profile (`/O2 /GX` for `TbIME`, `/MT /O2 /Gy` for `libjpeg 6b`) | Preserved/compiled as Tier 0 verbatim objects |
 
 ### 4.2 6-Layer Acyclic Header DAG & Wave 4 Overlays (`C8`)
 - Enforce strict downward-only includes across `L0` (Platform/SDK/opaque RW) -> `L1` (Enums/Constants) -> `L2` (Forward Decls: `WhiteFwd`, `LH3DFwd`, `LHFwd`, `ScriptFwd`) -> `L3` (Lionhead Core) -> `L4` (Engine 3D & `GBaseInfo`/`GObjectInfo`) -> `L5` (Game Domain) per `wave3/header_dag_v12.tsv`.

@@ -24,6 +24,8 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "tools"))
 import lib_objects  # noqa: E402
 import ninja_syntax  # noqa: E402
+import oss_libraries  # noqa: E402
+import strip_dead_comdats  # noqa: E402
 
 DEFAULT_VERSION = "BW2W120"
 EXE = ".exe" if sys.platform == "win32" else ""
@@ -43,6 +45,62 @@ SCRIPTLIB_MATCHING_UNITS = [
     "zlib/infutil.c",
     "zlib/inffast.c",
 ]
+
+WHITE_MATCHING_UNITS = [
+    "ogg/src/framing.c",
+    "ogg/src/bitwise.c",
+    "zlib/uncompr.c",
+    "zlib/compress.c",
+    "zlib/inflate.c",
+    "zlib/deflate.c",
+    "zlib/infblock.c",
+    "zlib/adler32.c",
+    "zlib/zutil.c",
+    "zlib/trees.c",
+    "zlib/infcodes.c",
+    "zlib/inftrees.c",
+    "zlib/infutil.c",
+    "zlib/inffast.c",
+    "jpeg/jdapimin.c",
+    "jpeg/jdapistd.c",
+    "jpeg/jdatasrc.c",
+    "jpeg/jerror.c",
+    "jpeg/jdinput.c",
+    "jpeg/jdmarker.c",
+    "jpeg/jmemmgr.c",
+    "jpeg/jcomapi.c",
+    "jpeg/jdmaster.c",
+    "jpeg/jutils.c",
+    "jpeg/jmemnobs.c",
+    "jpeg/jdmainct.c",
+    "jpeg/jdcoefct.c",
+    "jpeg/jdhuff.c",
+    "jpeg/jdphuff.c",
+    "jpeg/jddctmgr.c",
+    "jpeg/jdpostct.c",
+    "jpeg/jdsample.c",
+    "jpeg/jdcolor.c",
+    "jpeg/jdmerge.c",
+    "jpeg/jquant2.c",
+    "jpeg/jquant1.c",
+    "jpeg/jidctint.c",
+    "jpeg/jidctfst.c",
+    "jpeg/jidctflt.c",
+    "jpeg/jidctred.c",
+]
+
+# Static functions /OPT:ICF folded onto an identical function of another unit. symbols.txt names that copy
+# after them too, as an alias.
+WHITE_STATIC_FOLDS = {
+    "jpeg/jdcoefct.c": ["_dummy_consume_data"],
+    "jpeg/jdcolor.c": ["_start_pass_dcolor"],
+    "jpeg/jquant1.c": ["_finish_pass_1_quant"],
+    "jpeg/jquant2.c": ["_finish_pass2"],
+}
+
+# Open-source units by directory: the recipe of tools/oss_libraries.py that gives their compiler and flags.
+UNIT_LIBRARIES = {"zlib": "zlib-1.1.3", "ogg": "libogg-1.1", "jpeg": "libjpeg-6b"}
+OSS_RECIPES = {library.id: library for library in oss_libraries.OSS_LIBRARIES}
 
 
 def find_tool(explicit: str | None, name: str, fallbacks: list[Path]) -> Path:
@@ -72,7 +130,35 @@ def find_vc71_root(explicit: str | None) -> Path:
     return ROOT / "build" / "compilers" / "msvc7.1-3077"
 
 
-def compile_units(n, project, module, directory, splits, matching):
+def find_vc6_root(explicit: str | None) -> Path:
+    override = explicit or os.environ.get("VC6_ROOT")
+    if override:
+        return Path(override).resolve()
+    return oss_libraries.first_with("cl.exe", oss_libraries.VC6_ROOTS) or oss_libraries.VC6_ROOTS[0]
+
+
+def unit_compiler(unit, module, include):
+    """(Ninja rule, flags, implicit inputs) that compile a unit."""
+    library = UNIT_LIBRARIES.get(unit.split("/")[0])
+    if library:
+        recipe = OSS_RECIPES[library]
+        flags = " ".join(["/nologo /c", *recipe.flags])
+        if library == "libogg-1.1":
+            flags += " /Isrc/ogg/include"
+        if library == "libjpeg-6b":
+            return "cl6", f"{flags} /I{include}", [f"{include}/jconfig.h"]
+        return "cl", flags, []
+    flags = "/nologo /c /MT /O2 /G7"
+    flags += " /arch:SSE /GR" if module == "white" else " /GS"
+    if not unit.endswith(".cpp"):
+        return "cl", flags, []
+    flags += " /Iinclude /Isrc"
+    if module == "ScriptLibraryR":
+        flags += " /EHsc /GR-"
+    return "cl_label", flags, []
+
+
+def compile_units(n, project, module, directory, splits, matching, static_folds):
     """Only explicit Matching units enter the fold/link chain. Split C++ is comparison-only."""
     config = ROOT / directory / "config.json"
     cfg = Path(splits).with_name("config.yml").as_posix()
@@ -81,6 +167,8 @@ def compile_units(n, project, module, directory, splits, matching):
     if config.is_file():
         targets = {u["name"]: u["object"] for u in json.loads(config.read_text(encoding="utf-8"))["units"]}
     cpp = re.findall(r"^(\S.*\.cpp):$", (ROOT / splits).read_text(encoding="utf-8"), re.M)
+    # The original link dropped unused functions of white's library units; ScriptLibraryR's are complete.
+    options = ["--strip-dead"] if module == "white" else []
     folded, replacements = [], []
     for unit in dict.fromkeys([*matching, *cpp]):
         src = f"src/{unit}"
@@ -89,18 +177,12 @@ def compile_units(n, project, module, directory, splits, matching):
         stem = Path(unit).with_suffix("").as_posix()
         obj = f"{directory}/src/{stem}.o"
         target = targets.get(unit, f"{directory}/obj/{stem}.o")
-        label = unit.endswith(".cpp")
-        flags = "/nologo /c /MT /O2 /G7"
-        flags += " /arch:SSE /GR" if module == "white" else " /GS"
-        if label:
-            flags += " /Iinclude /Isrc"
-            if module == "ScriptLibraryR":
-                flags += " /EHsc /GR-"
+        rule, flags, implicit = unit_compiler(unit, module, Path(directory).with_name("include").as_posix())
         label_inputs = [f"{directory}/config.json", "tools/label-objects.py", "tools/relabel-initializers.py",
                         "tools/funclets.py", "tools/ehtables.py", "tools/decomp_binary.py"]
         n.build(
-            obj, "cl_label" if label else "cl", src,
-            implicit=label_inputs if label else None,
+            obj, rule, src,
+            implicit=label_inputs if rule == "cl_label" else implicit or None,
             variables={"cflags": flags, "target": target},
         )
         project.append({
@@ -111,15 +193,17 @@ def compile_units(n, project, module, directory, splits, matching):
             fold = f"{directory}/src/{stem}.fold.o"
             n.build(
                 fold, "dtk_fold", obj,
-                implicit=[f"{directory}/config.json", cfg, splits, symbols],
-                variables={"unit": unit, "config_json": f"{directory}/config.json", "config_yml": cfg},
+                implicit=[f"{directory}/config.json", cfg, splits, symbols, "tools/strip_dead_comdats.py"],
+                variables={"unit": unit, "config_json": f"{directory}/config.json", "config_yml": cfg,
+                           "options": " ".join(options + static_folds.get(unit, []))},
             )
             folded.append(fold)
             replacements.append(f"{unit}={fold}")
     return folded, replacements
 
 
-def run_fold(dtk: Path, unit: str, config_json_path: Path, config_yml: Path, compiled: Path, folded: Path) -> None:
+def run_fold(dtk: Path, unit: str, config_json_path: Path, config_yml: Path, compiled: Path, folded: Path,
+             options: list[str]) -> None:
     cfg = json.loads(config_json_path.read_text(encoding="utf-8"))
     split_obj = next(u["object"] for u in cfg["units"] if u["name"] == unit)
     folded.parent.mkdir(parents=True, exist_ok=True)
@@ -130,6 +214,7 @@ def run_fold(dtk: Path, unit: str, config_json_path: Path, config_yml: Path, com
             "fold",
             "--unit",
             unit,
+            *(arg for name in options if name != "--strip-dead" for arg in ("--fold-static", name)),
             "--needs",
             split_obj,
             "-o",
@@ -141,6 +226,8 @@ def run_fold(dtk: Path, unit: str, config_json_path: Path, config_yml: Path, com
     )
     if unit.startswith("lib/"):
         lib_objects.unalign_empty_sections(folded)
+    if "--strip-dead" in options:
+        strip_dead_comdats.strip(folded, ROOT / split_obj)
 
 
 def verify_sha1(file_path: Path, sha1_file: Path, stamp_path: Path) -> None:
@@ -190,6 +277,7 @@ def generate_ninja(args) -> None:
         ],
     )
     vc71 = find_vc71_root(args.vc71)
+    vc6 = find_vc6_root(args.vc6)
 
     objdiff = find_tool(os.environ.get("OBJDIFF_CLI"), f"objdiff-cli{EXE}",
                         [ROOT / "build/tools" / f"objdiff-cli{EXE}", dtk.with_name(f"objdiff-cli{EXE}")])
@@ -246,6 +334,7 @@ def generate_ninja(args) -> None:
         n.variable("lld_link", str(lld_link))
         n.variable("llvm_ar", str(llvm_ar))
         n.variable("vc71", str(vc71))
+        n.variable("vc6", str(vc6))
         n.newline()
 
         n.rule(
@@ -268,16 +357,20 @@ def generate_ninja(args) -> None:
         # Keep the compiler invocation visible to Ninja compdb and both replay tools.
         cl = ('"$vc71/bin/cl.exe" /X /I"$vc71/include" /I"$vc71/PlatformSDK/Include" '
               '$cflags /Fo$out /Fd$out.pdb $in')
+        cl6 = '"$vc6/cl.exe" /X /I"$vc6/include" $cflags /Fo$out /Fd$out.pdb $in'
         if os.name != "nt":
-            cl = "wibo " + cl
+            cl, cl6 = "wibo " + cl, "wibo " + cl6
         n.rule("cl", cl, description="CL $in")
+        n.rule("cl6", cl6, description="CL6 $in")
         chain = "cmd /c cd /d . && " if os.name == "nt" else ""
         n.rule("cl_label", chain + cl + ' && "$python" tools/label-objects.py "$target" $out',
                description="CL + LABEL $in")
+        n.rule("copy", '$python -c "import shutil, sys; shutil.copyfile(*sys.argv[1:])" $in $out',
+               description="COPY $out")
         n.rule("report", f'"{objdiff}" report generate --format json -o $out', description="REPORT $out")
         n.rule(
             name="dtk_fold",
-            command='$python configure.py --run-fold "$dtk" "$unit" "$config_json" "$config_yml" "$in" "$out"',
+            command='$python configure.py --run-fold "$dtk" "$unit" "$config_json" "$config_yml" "$in" "$out" $options',
             description="FOLD $unit",
         )
         n.rule(
@@ -311,6 +404,8 @@ def generate_ninja(args) -> None:
                 implicit=[f"tools/{name}.py" for name in ("gen_x86_signatures", "signature_curation", "oss_libraries",
                                                           "lib_archive", "decomp_binary")])
         lib_objects.build_extracted(n, vc71, sl_objects + w_objects)
+        # IJG's install.doc: "copy jconfig.vc jconfig.h" for Visual C++. src/jpeg stays the unmodified release.
+        n.build(f"build/{version}/include/jconfig.h", "copy", "src/jpeg/jconfig.vc")
         n.newline()
 
         # --- ScriptLibraryR.dll ---
@@ -322,7 +417,7 @@ def generate_ninja(args) -> None:
             variables={"out_dir": sl_dir},
         )
         sl_folded_objs, sl_replacements = compile_units(
-            n, project, "ScriptLibraryR", sl_dir, sl_splits, SCRIPTLIB_MATCHING_UNITS
+            n, project, "ScriptLibraryR", sl_dir, sl_splits, SCRIPTLIB_MATCHING_UNITS, {}
         )
         lib_folded, lib_replacements = lib_objects.build_folded(
             n, sl_dir, sl_objects, sl_cfg, sl_libs, sl_split_cfg, [sl_cfg, sl_syms, sl_splits]
@@ -381,7 +476,9 @@ def generate_ninja(args) -> None:
             implicit=[w_pre, w_syms, w_splits, signatures, *(o.extracted for o in w_objects)],
             variables={"out_dir": w_dir},
         )
-        w_folded, w_replacements = compile_units(n, project, "white", w_dir, w_splits, [])
+        w_folded, w_replacements = compile_units(
+            n, project, "white", w_dir, w_splits, WHITE_MATCHING_UNITS, WHITE_STATIC_FOLDS
+        )
         lib_folded, lib_replacements = lib_objects.build_folded(
             n, w_dir, w_objects, w_cfg, w_libs, w_split_cfg, [w_cfg, w_syms, w_splits]
         )
@@ -440,14 +537,15 @@ def generate_ninja(args) -> None:
 
     objdiff_config = {"custom_make": "ninja", "build_target": False, "units": project}
     (ROOT / "objdiff.json").write_text(json.dumps(objdiff_config, indent=2) + "\n", encoding="utf-8")
-    commands = json.loads(subprocess.check_output(["ninja", "-t", "compdb", "cl", "cl_label"], cwd=ROOT))
+    commands = json.loads(subprocess.check_output(["ninja", "-t", "compdb", "cl", "cl6", "cl_label"], cwd=ROOT))
     # Tooling that consumes a compilation database expects just the compiler.
     # Replay tools read Ninja's full command including the post-compile label step.
     for record in commands:
         command = record["command"].removeprefix("cmd /c cd /d . && ")
         record["command"] = command.split(" && ", 1)[0]
     (ROOT / "compile_commands.json").write_text(json.dumps(commands, indent=2) + "\n", encoding="utf-8")
-    print(f"Wrote build.ninja (version={version}, module={args.module}, dtk={dtk}, lld-link={lld_link}, vc71={vc71})")
+    print(f"Wrote build.ninja (version={version}, module={args.module}, dtk={dtk}, lld-link={lld_link}, vc71={vc71}, "
+          f"vc6={vc6})")
 
 
 def main() -> int:
@@ -460,6 +558,7 @@ def main() -> int:
             Path(sys.argv[idx + 4]),
             Path(sys.argv[idx + 5]),
             Path(sys.argv[idx + 6]),
+            sys.argv[idx + 7 :],
         )
         return 0
 
@@ -486,6 +585,7 @@ def main() -> int:
     p.add_argument("--dtk", default=None, help="Path to dtk executable")
     p.add_argument("--lld-link", default=None, help="Path to lld-link executable")
     p.add_argument("--vc71", default=None, help="Path to MSVC 7.1 (13.10.3077) root")
+    p.add_argument("--vc6", default=None, help="Path to MSVC 6.0 SP5 root (the directory holding cl.exe)")
     args = p.parse_args()
     generate_ninja(args)
     return 0

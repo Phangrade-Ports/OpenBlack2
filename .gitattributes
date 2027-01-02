@@ -12,6 +12,10 @@
 *.sh   text eol=lf
 *.sha1 text eol=lf
 
+# Upstream releases, byte for byte
+src/jpeg/**  -text
+src/ogg/**   -text
+
 # decomp-toolkit writes files with LF
 config/**/*.txt  text eol=lf
 

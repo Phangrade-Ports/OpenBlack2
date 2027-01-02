@@ -7,6 +7,64 @@ Sections:
 	.tls        type:data align:4096
 	.rsrc       type:rodata align:4096
 
+ogg/src/framing.c:
+	.text       start:0x008E83D0 end:0x008E9239
+	.rdata      start:0x00D04D04 end:0x00D04D09
+	.data       start:0x0175F140 end:0x0175F540
+
+ogg/src/bitwise.c:
+	.text       start:0x00906730 end:0x00907035
+	.data       start:0x0175F548 end:0x0175F5F0
+
+zlib/uncompr.c:
+	.text       start:0x00923EE0 end:0x00923F7C
+	.rdata      start:0x00D062B0 end:0x00D062B6
+
+zlib/compress.c:
+	.text       start:0x00923F80 end:0x0092404F
+
+zlib/inflate.c:
+	.text       start:0x00924BB0 end:0x00925144
+	.rdata      start:0x00D06374 end:0x00D063E7
+
+zlib/deflate.c:
+	.text       start:0x00925150 end:0x009264D5
+	.rdata      start:0x00D063E8 end:0x00D06498
+	.data       start:0x0176EE44 end:0x0176EE48
+
+zlib/infblock.c:
+	.text       start:0x009264E0 end:0x00927144
+	.rdata      start:0x00D06498 end:0x00D06557
+
+zlib/adler32.c:
+	.text       start:0x00927150 end:0x0092727D
+
+zlib/zutil.c:
+	.text       start:0x00927280 end:0x009272AC
+	.rdata      start:0x00D06558 end:0x00D065C7
+	.data       start:0x0176EE48 end:0x0176EE70
+
+zlib/trees.c:
+	.text       start:0x009272B0 end:0x00928CAE
+	.rdata      start:0x00D065C8 end:0x00D07000
+	.data       start:0x0176EE70 end:0x0176EEAC
+
+zlib/infcodes.c:
+	.text       start:0x00928CB0 end:0x009293D4
+	.rdata      start:0x00D07000 end:0x00D07034
+
+zlib/inftrees.c:
+	.text       start:0x009293E0 end:0x00929B0E
+	.rdata      start:0x00D07038 end:0x00D07345
+	.data       start:0x0176EEB0 end:0x0176FFB8
+
+zlib/infutil.c:
+	.text       start:0x00929B10 end:0x00929C2A
+	.data       start:0x0176FFB8 end:0x0176FFFC
+
+zlib/inffast.c:
+	.text       start:0x00929C30 end:0x00929F84
+
 lib/libcpmt/newop.obj:
 	.text       start:0x00AD34B9 end:0x00AD34DD align:1
 
@@ -573,6 +631,94 @@ lib/libcmt/mantold.obj:
 
 lib/libcmt/tenpow.obj:
 	.text       start:0x00AF064C end:0x00AF0904
+
+jpeg/jdapimin.c:
+	.text       start:0x00AF3A70 end:0x00AF3EF0
+
+jpeg/jdapistd.c:
+	.text       start:0x00AF3EF0 end:0x00AF4140
+
+jpeg/jdatasrc.c:
+	.text       start:0x00AF4140 end:0x00AF4290
+
+jpeg/jerror.c:
+	.text       start:0x00AF4290 end:0x00AF4440
+	.rdata      start:0x00D18638 end:0x00D1882C
+	.data       start:0x0178B870 end:0x0178CB00
+
+jpeg/jdinput.c:
+	.text       start:0x00AF4440 end:0x00AF4A40
+
+jpeg/jdmarker.c:
+	.text       start:0x00AF4A40 end:0x00AF64A0
+
+jpeg/jmemmgr.c:
+	.text       start:0x00AF64A0 end:0x00AF70C0
+	.rdata      start:0x00D1882C end:0x00D1883C
+	.data       start:0x0178CB00 end:0x0178CB10
+
+jpeg/jcomapi.c:
+	.text       start:0x00AF70C0 end:0x00AF7160
+
+jpeg/jdmaster.c:
+	.text       start:0x00AF7160 end:0x00AF7840
+
+jpeg/jutils.c:
+	.text       start:0x00AF7840 end:0x00AF7910
+	.rdata      start:0x00D1883C end:0x00D1897C
+
+jpeg/jmemnobs.c:
+	.text       start:0x00AF7910 end:0x00AF7950
+
+jpeg/jdmainct.c:
+	.text       start:0x00AF7950 end:0x00AF8030
+
+jpeg/jdcoefct.c:
+	.text       start:0x00AF8030 end:0x00AF8FD0
+
+jpeg/jdhuff.c:
+	.text       start:0x00AF8FD0 end:0x00AF9B10
+	.rdata      start:0x00D1897C end:0x00D189FC
+
+jpeg/jdphuff.c:
+	.text       start:0x00AF9B10 end:0x00AFA870
+	.rdata      start:0x00D189FC end:0x00D18A7C
+
+jpeg/jddctmgr.c:
+	.text       start:0x00AFA870 end:0x00AFAB30
+	.rdata      start:0x00D18A80 end:0x00D18B40
+
+jpeg/jdpostct.c:
+	.text       start:0x00AFAB30 end:0x00AFAEA0
+
+jpeg/jdsample.c:
+	.text       start:0x00AFAEA0 end:0x00AFB620
+
+jpeg/jdcolor.c:
+	.text       start:0x00AFB620 end:0x00AFBC80
+
+jpeg/jdmerge.c:
+	.text       start:0x00AFBC80 end:0x00AFC270
+
+jpeg/jquant2.c:
+	.text       start:0x00AFC270 end:0x00AFD660
+
+jpeg/jquant1.c:
+	.text       start:0x00AFD660 end:0x00AFE2A0
+	.rdata      start:0x00D18B40 end:0x00D18C4C
+
+jpeg/jidctint.c:
+	.text       start:0x00AFE2A0 end:0x00AFE890
+
+jpeg/jidctfst.c:
+	.text       start:0x00AFE890 end:0x00AFED50
+
+jpeg/jidctflt.c:
+	.text       start:0x00AFED50 end:0x00AFF190
+	.rdata      start:0x00D18C4C end:0x00D18C5C
+
+jpeg/jidctred.c:
+	.text       start:0x00AFF190 end:0x00AFF7B0
 
 lib/libcmt/wcsicmp.obj:
 	.text       start:0x00B529FC end:0x00B52AA9

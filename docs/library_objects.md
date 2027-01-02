@@ -53,6 +53,30 @@ A function keeps the size it had as `fn_<address>`, which can include the paddin
 set the size to the function's own extent, or objdiff counts the padding as a difference. Then run
 `tools/decomp-regress.py --refresh`: Ninja does not regenerate the report when only the split objects change.
 
+## Open-source units
+
+`white` links 40 units of three unmodified releases, compiled from `src/`. `configure.py` takes their compiler and
+flags from the recipes in `tools/oss_libraries.py`, not from the module's own flags.
+
+| Library | Directory | Units | Rule | Release archive (SHA-256) |
+|---|---|---|---|---|
+| libogg 1.1 | `src/ogg` | 2 | `cl` | `libogg-1.1.tar.gz` (`01453d561255b5fcb361997904752860e4f8c6b9742f290578a44615fcc94356`) |
+| zlib 1.1.3 | `src/zlib` | 12 | `cl` | `src/zlib/zlib-1.1.3.tar.gz` |
+| libjpeg 6b | `src/jpeg` | 26 | `cl6` | `jpegsrc.v6b.tar.gz` (`75c3ec241e9996504fe02a9ed4d12f16b74ade713972f3db9e65ce95cd27e35d`) |
+
+- `src/jpeg` holds the library's `j*.c` and `j*.h`, `jconfig.vc` and `README`. The build copies `jconfig.vc` to
+  `build/<version>/include/jconfig.h`, as IJG's `install.doc` directs.
+- zlib's `crc32.c` and `gzio.c` are not in `white`: the image holds neither their code nor the CRC table.
+- **Dropped functions.** The original link dropped unused functions (`/OPT:REF`), and the build links with
+  `/OPT:NOREF`. `tools/strip_dead_comdats.py` takes them out of each folded object before the link, by the names the
+  unit's split object has. objdiff reads the object from before the fold, where they still show as extras.
+- **Switch tables.** A function's size covers its jump tables. VC 7.1 functions also need a `type:label` row at each
+  switch target and table, or objdiff stops at the jump; VC 6.0 functions must not have them, since objdiff then cuts
+  the function at each one. `_read_markers` counts one trailing `nop`, which objdiff reads as part of its byte table.
+- **Folded functions.** `/OPT:ICF` merged identical functions of libjpeg and other code. `symbols.txt` names the copy
+  the image kept after the function there, and the other names are `alias` labels. A static function folded onto
+  another unit's copy is also listed in `WHITE_STATIC_FOLDS` of `configure.py`.
+
 ## Library objects
 
 `config/<version>/[<module>/]lib_objects.json` lists the archive members a module links. For each one, the build:

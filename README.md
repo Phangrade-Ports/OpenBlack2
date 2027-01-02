@@ -16,7 +16,7 @@ Place copyrighted game binaries and SDK/compiler files in gitignored local direc
 - `orig/BW2W120/ScriptLibraryR.dll` and `orig/BW2W120/white-merged.exe`
 - **Primary compiler:** Microsoft Visual C++ .NET 2003 RTM (`cl.exe` `13.10.3077`, `link.exe` `7.10.3077`, Platform SDK build 3668)
 - **Graphics SDK:** DirectX 9.0c SDK (April 2005)
-- **VC 6.0 SP5 island compiler:** MSVC 6.0 SP5 (for `TbIME` and `libjpeg 6b`)
+- **VC 6.0 SP5 island compiler:** MSVC 6.0 SP5 (for `TbIME` and `libjpeg 6b`); `configure.py` takes it from `--vc6` or `VC6_ROOT`
 - **Build tools:** `dtk` (`v0.0.39+`, `dtk coff split` / `dtk coff fold`), `lld-link` (`openblack` fork), `objdiff-cli`, `ninja`, `clang-format` 22, Python 3.10+
 
 ## Repository Layout
@@ -25,7 +25,7 @@ Place copyrighted game binaries and SDK/compiler files in gitignored local direc
 - [Swarm and quality process](docs/SWARM_AND_QUALITY_PROCESS.md) — AWS execution waves, promotion criteria and review gates.
 - `config/BW2W120/` — Module configs (`config.yml`, `splits.txt`, `symbols.txt`, `build.sha1`).
 - `docs/` — Clean-room architectural specs, Wave 3–4 readiness reports, and retail v1.2 OEP verification.
-- `src/` / `include/` — Reconstructed C++ source and headers (plus unmodified open-source third-party libraries such as `src/zlib/`).
+- `src/` / `include/` — Reconstructed C++ source and headers (plus unmodified open-source libraries: `src/zlib/`, `src/jpeg/`, `src/ogg/`).
 - `tools/` — Build, splitting, relabeling, folding, diffing, and verification scripts.
 
 ## Setup

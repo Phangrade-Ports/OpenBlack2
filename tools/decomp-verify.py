@@ -45,8 +45,8 @@ HEADER_SUFFIXES = {'.h', '.hh', '.hp', '.hpp', '.hxx', '.h++', '.inl', '.inc', '
 DIRECTIVE = re.compile(r'^\s*#\s*(include|include_next|import)\s+([^\r\n]+)', re.M)
 COMMENTS = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|/\*.*?\*/|//[^\r\n]*', re.S)
 # Ninja rules that compile one unit: `cl_label` is `cl` followed by tools/label-objects.py,
-# which renames the object's compiler-numbered labels after the target's (configure.py).
-CL_RULES = ('cl', 'cl_label')
+# which renames the object's compiler-numbered labels after the target's (configure.py); `cl6` is VC 6.0.
+CL_RULES = ('cl', 'cl6', 'cl_label')
 
 
 def absolute_path(path, directory):
