@@ -235,7 +235,7 @@ def generate_ninja(args) -> None:
 
     sl_objects = lib_objects.read_objects(ROOT / sl_libs)
     w_objects = lib_objects.read_objects(ROOT / w_libs)
-    signatures = "build/signatures/vc71_crt/manifest.json"  # the directory both config.yml files name
+    signatures = "build/signatures/x86/manifest.json"  # the directory both config.yml files name
 
     with (ROOT / "build.ninja").open("w", encoding="utf-8", newline="\n") as f:
         n = ninja_syntax.Writer(f)
@@ -261,7 +261,7 @@ def generate_ninja(args) -> None:
         )
         n.rule(
             name="x86_signatures",
-            command='$python tools/gen_x86_signatures.py --vc71 "$vc71" --dtk "$dtk" -o build/signatures/vc71_crt',
+            command='$python tools/gen_x86_signatures.py --vc71 "$vc71" --dtk "$dtk" -o build/signatures/x86',
             description="SIGNATURES $out",
         )
         lib_objects.add_rules(n, llvm_ar, os.name == "nt")
@@ -308,7 +308,8 @@ def generate_ninja(args) -> None:
         n.newline()
 
         n.build(signatures, "x86_signatures",
-                implicit=["tools/gen_x86_signatures.py", "tools/lib_archive.py", "tools/decomp_binary.py"])
+                implicit=[f"tools/{name}.py" for name in ("gen_x86_signatures", "signature_curation", "oss_libraries",
+                                                          "lib_archive", "decomp_binary")])
         lib_objects.build_extracted(n, vc71, sl_objects + w_objects)
         n.newline()
 

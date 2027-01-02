@@ -1,25 +1,57 @@
 # Library signatures and library objects
 
 Both features read the VC 7.1 (13.10.3077) static libraries from the toolchain. `tools/lib_archive.py` pins each
-library's SHA-256. No `.lib`, `.obj` or signature is committed.
+library's SHA-256. Signatures also cover the open-source libraries, which are compiled from source. No `.lib`, `.obj`
+or signature is committed.
 
 ## Signatures
 
-`tools/gen_x86_signatures.py` runs `dtk coff sigs-lib` on `libcmt`, `libcpmt`, `oldnames` and `uuid`, and writes
-`build/signatures/vc71_crt/`. Ninja runs it before the first split. The last two libraries hold no code, so they
-give no signatures.
+`tools/gen_x86_signatures.py` runs `dtk coff sigs-lib` on each library and writes one flat directory,
+`build/signatures/x86/` (dtk does not read subdirectories). Ninja runs it before the first split.
 
-A signature holds every byte of its function that no relocation covers: the pack is a copy of Microsoft's code.
+| Library | Compiler | Flags | Sources |
+|---|---|---|---|
+| `libcmt`, `libcpmt`, `oldnames`, `uuid` | - | - | the toolchain's `.lib` files; the last two hold no code |
+| zlib 1.1.3 | VC 7.1 | `/O2 /G7 /GS /MT` | `src/zlib` |
+| libjpeg 6b | VC 6.0 SP5 | `/O2 /Gy /MT` | third-party sources |
+| TbIME | VC 6.0 SP5 | `/O2 /Og /Ob1 /MT /GR /GX`, `TbIMEImpl.cpp` with `/GR-` | bw1-decomp checkout |
+| libogg 1.1 | VC 7.1 | `/O2 /Gr /Ob1 /MT` | third-party sources |
+| libvorbis 1.0.1 | VC 7.1 | `/O2 /Gr /arch:SSE /Ob1 /MT` | third-party sources |
+| qhull 2002.1 | VC 7.1 | `/O2 /GS /MT`, `REALfloat` 1 | third-party sources |
+
+`tools/oss_libraries.py` holds the recipes and finds the inputs:
+
+| Input | Option | Variable | Looked for in |
+|---|---|---|---|
+| Third-party sources | `--sources` | `BW2_THIRD_PARTY` | `build/third-party-sources`, then the bundle's archive |
+| VC 6.0 SP5 | `--vc6` | `VC6_ROOT` | `build/compilers/msvc6.0-sp5/6.5`, the bw1-decomp checkout, then the bundle's archive |
+| bw1-decomp | `--bw1` | `BW1_DECOMP` | the directory beside this repository |
+
+A library whose input is missing is left out with a message, and `manifest.json` lists it under `skipped`. The build
+does not need it: `symbols.txt` has the names already. After adding an input, delete `build/signatures/x86` to
+generate the pack again. Use `--require-all` when `symbols.txt` is to be updated, since a smaller pack finds fewer
+collisions.
+
+A signature holds every byte of its function that no relocation covers: the pack is a copy of the library's code.
 Commit the generator, never the pack.
 
-dtk's raw output gives wrong names and makes the second split differ from the first. The generator therefore drops:
+dtk tests a signature only against functions of the same size, so each function gets one of its exact extent, switch
+tables included, and one padded to 16 bytes. dtk's raw output also gives wrong names and makes the second split
+differ from the first. `tools/signature_curation.py` therefore drops:
 
-- a pattern that functions with different names share;
-- a relocation with an addend, or one to a label or a compiler-numbered symbol (`$T`, `$L`);
-- a relocation the object does not have (dtk guesses one for a call to a `__finally` block).
+- a pattern that functions with different names share, over all libraries together;
+- a pattern with fewer than 8 bytes that no relocation covers;
+- a relocation with an addend, or one to a label, a nameless or a compiler-numbered symbol (`$T`, `$L`);
+- a relocation the object does not have (dtk guesses one for a call to a `__finally` block);
+- a relocation from open-source code to a CRT function: qhull's `fprintf` and `fputs` are Lionhead's own in `white`;
+- a relocation from open-source code to a trivial function: `/OPT:ICF` may have kept another library's copy.
 
 The first split after a change to the pack renames symbols, and the next one or two still add names. Split until
 `symbols.txt` stops changing, then commit it.
+
+A function keeps the size it had as `fn_<address>`, which can include the padding after it. In a unit that is compiled,
+set the size to the function's own extent, or objdiff counts the padding as a difference. Then run
+`tools/decomp-regress.py --refresh`: Ninja does not regenerate the report when only the split objects change.
 
 ## Library objects
 

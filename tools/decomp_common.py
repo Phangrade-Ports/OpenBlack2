@@ -62,7 +62,7 @@ def resolve_unit(unit=None, source=None, root=ROOT) -> dict:
     return matches[0]
 
 
-def _find_objdiff_cli(root: Path) -> str:
+def find_objdiff_cli(root: Path) -> str:
     exe = "objdiff-cli.exe" if os.name == "nt" else "objdiff-cli"
     for candidate in (
         os.environ.get("OBJDIFF_CLI"),
@@ -83,7 +83,7 @@ def run_diff(unit: str, strict=False, root=ROOT) -> dict:
     when the selected unit's objects are available; raw explicit fields survive.
     """
     root = Path(root).resolve()
-    executable = _find_objdiff_cli(root)
+    executable = find_objdiff_cli(root)
     mode = "all" if strict else "data_value"
     result = subprocess.run(
         [executable, "diff", "-c", "functionRelocDiffs=" + mode,

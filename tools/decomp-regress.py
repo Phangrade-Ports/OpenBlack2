@@ -26,7 +26,7 @@ import sys
 import tempfile
 import time
 
-from decomp_common import ROOT, load_json, load_project, resolve_unit, run_diff
+from decomp_common import ROOT, find_objdiff_cli, load_json, load_project, resolve_unit, run_diff
 
 
 SNAPSHOT_FORMAT = "decomp-regress-snapshot-v1"
@@ -579,8 +579,7 @@ def refresh_report(path, root=ROOT):
     path = Path(path)
     if not path.parent.is_dir():
         raise ValueError("Report parent directory does not exist: " + str(path.parent))
-    exe = os.environ.get("OBJDIFF_CLI", str(Path(root) / "build/tools" /
-                                         ("objdiff-cli.exe" if os.name == "nt" else "objdiff-cli")))
+    exe = find_objdiff_cli(Path(root))
     fd, temporary = tempfile.mkstemp(prefix="decomp-regress-", suffix=".json", dir=path.parent)
     os.close(fd)
     try:

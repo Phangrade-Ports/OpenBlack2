@@ -1,4 +1,4 @@
-x86_signatures: build/signatures/vc71_crt
+x86_signatures: build/signatures/x86
 object_base: orig/BW2W120
 name: white
 object: ../../build/BW2W120/white-preprocessed.exe

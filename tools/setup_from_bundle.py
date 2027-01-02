@@ -30,6 +30,7 @@ REQUIRED_ARCHIVES = [
     "tools-win64.tar.zst",
     "dp-x86-interp-win64.tar.zst",
     "wave3-wave4-tables.tar.zst",
+    "third-party-sources.tar.zst",
 ]
 
 EXTRA_VERSION_ARCHIVES = [
@@ -138,6 +139,9 @@ def main() -> int:
         extract_zst(bundle_dir / "msvc7.1-3077.tar.zst", ROOT / "build" / "compilers")
         extract_zst(bundle_dir / "directx9.0c-apr2005.tar.zst", ROOT / "build" / "compilers")
         extract_zst(bundle_dir / "msvc6.0-sp5.tar.zst", ROOT / "build" / "compilers" / "msvc6.0-sp5")
+
+        print("Unpacking third-party sources into build/third-party-sources/...")
+        extract_zst(bundle_dir / "third-party-sources.tar.zst", ROOT / "build")
 
         if sys.platform == "win32":
             print("Unpacking Windows build tools and Mode C x86 oracle into build/tools/...")
