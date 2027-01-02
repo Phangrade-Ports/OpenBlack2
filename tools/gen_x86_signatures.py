@@ -32,7 +32,7 @@ import yaml
 from decomp_binary import BinaryError, RELOCATIONS
 from lib_archive import CLASS_EXTERNAL, SCN_CODE, TYPE_FUNCTION, VC71_LIBRARIES, library_members, library_path
 
-NUMBERED = re.compile(r"\$|_\$[ES]|\?\$S\d|fn_|lbl_")
+NUMBERED = re.compile(r"\$|_\$(?:[ES]|L\d|T\d|SG\d|\$\$)|_?\?\$S\d|fn_|lbl_")
 LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 DUMPER = getattr(yaml, "CSafeDumper", yaml.SafeDumper)
 

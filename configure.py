@@ -210,6 +210,7 @@ def generate_ninja(args) -> None:
     sl_json = f"{sl_dir}/config.json"
     sl_args = f"{sl_dir}/args.rsp"
     sl_rsp = f"{sl_dir}/link.rsp"
+    sl_lib = f"{sl_dir}/link.a"
     sl_linked = f"{sl_dir}/ScriptLibraryR-linked.dll"
     sl_out = f"{sl_dir}/ScriptLibraryR.dll"
     sl_ok = f"{sl_dir}/ok"
@@ -227,6 +228,7 @@ def generate_ninja(args) -> None:
     w_json = f"{w_dir}/config.json"
     w_args = f"{w_dir}/args.rsp"
     w_rsp = f"{w_dir}/link.rsp"
+    w_lib = f"{w_dir}/link.a"
     w_linked = f"{w_dir}/white-linked.exe"
     w_out = f"{w_dir}/white-merged.exe"
     w_ok = f"{w_dir}/ok"
@@ -242,6 +244,7 @@ def generate_ninja(args) -> None:
         n.variable("python", py)
         n.variable("dtk", str(dtk))
         n.variable("lld_link", str(lld_link))
+        n.variable("llvm_ar", str(llvm_ar))
         n.variable("vc71", str(vc71))
         n.newline()
 
@@ -283,8 +286,13 @@ def generate_ninja(args) -> None:
             description="RSP $out",
         )
         n.rule(
+            name="thin_archive",
+            command='$python configure.py --thin-archive "$llvm_ar" $in $out',
+            description="AR $out",
+        )
+        n.rule(
             name="lld_link",
-            command="$lld_link @$args_rsp /OPT:NOLLDTAILMERGE /OUT:$out @$in",
+            command="$lld_link @$args_rsp /OPT:NOLLDTAILMERGE /OUT:$out /WHOLEARCHIVE:$in",
             description="LINK $out",
         )
         n.rule(
@@ -328,10 +336,16 @@ def generate_ninja(args) -> None:
             variables={"replacements": " ".join(sl_replacements)},
         )
         n.build(
+            outputs=[sl_lib],
+            rule="thin_archive",
+            inputs=[sl_rsp],
+            implicit=[sl_json, *sl_folded_objs],
+        )
+        n.build(
             outputs=[sl_linked],
             rule="lld_link",
-            inputs=[sl_rsp],
-            implicit=[sl_args, *sl_folded_objs],
+            inputs=[sl_lib],
+            implicit=[sl_args],
             variables={"args_rsp": sl_args},
         )
         n.build(
@@ -379,10 +393,16 @@ def generate_ninja(args) -> None:
             variables={"replacements": " ".join(w_replacements)},
         )
         n.build(
+            outputs=[w_lib],
+            rule="thin_archive",
+            inputs=[w_rsp],
+            implicit=[w_json, *w_folded],
+        )
+        n.build(
             outputs=[w_linked],
             rule="lld_link",
-            inputs=[w_rsp],
-            implicit=[w_args, *w_folded],
+            inputs=[w_lib],
+            implicit=[w_args],
             variables={"args_rsp": w_args},
         )
         n.build(
@@ -445,6 +465,13 @@ def main() -> int:
     if "--write-link-rsp" in sys.argv:
         idx = sys.argv.index("--write-link-rsp")
         write_link_rsp(Path(sys.argv[idx + 1]), Path(sys.argv[idx + 2]), sys.argv[idx + 3 :])
+        return 0
+
+    if "--thin-archive" in sys.argv:
+        idx = sys.argv.index("--thin-archive")
+        out = Path(sys.argv[idx + 3])
+        out.unlink(missing_ok=True)
+        subprocess.run([sys.argv[idx + 1], "rcST", str(out), f"@{sys.argv[idx + 2]}"], check=True)
         return 0
 
     if "--verify-sha1" in sys.argv:
