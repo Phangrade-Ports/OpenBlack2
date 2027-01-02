@@ -1,4 +1,4 @@
-# OpenBlack2
+# BlackWhite2_DecompResearch
 
 A matching decompilation of **Black & White 2** (Lionhead Studios, 2005) targeting Windows v1.2 (build `1448`, `BW2W120`), with Mac Intel v1.0.1 (`BW2M101`) used as the primary symbol oracle. Battle of the Gods (`BW2WBG`) may follow later.
 
