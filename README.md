@@ -49,8 +49,7 @@ ninja
 
 ## Related Project
 
-This repository follows the decompilation methodology and tooling architecture of [openblack/bw1-decomp](https://github.com/openblack/bw1-decomp). OpenBlack2 is an independent project and is not affiliated with it.
-
+This repository follows the decompilation methodology and tooling architecture of [openblack/bw1-decomp](https://github.com/openblack/bw1-decomp).
 ## Legal
 
 This repository contains no game files, proprietary SDKs, or copyrighted compilers. Black & White 2 belongs to its respective owners, and this project is not affiliated with or endorsed by them.
