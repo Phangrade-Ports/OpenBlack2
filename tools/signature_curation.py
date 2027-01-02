@@ -40,7 +40,8 @@ class Site:
     section: object
     symbol: object
     fill: int
-    own: dict  # what the open-source libraries define -> fixed bytes of a COMDAT; None for the CRT
+    defined: dict  # symbol name -> fixed bytes of a COMDAT (MINIMUM_FIXED for non-COMDAT)
+    allow_external: bool  # True for CRT (allows Win32/external targets), False for OSS (own symbols only)
 
     @property
     def key(self):
@@ -65,8 +66,8 @@ class Site:
                      for value in ((0, 0) if start + i in relocated else (byte, 0xFF)))
 
 
-def function_sites(members, fill, own=None):
-    """Function name -> [Site] over every code section. `own` collects the names the members define."""
+def function_sites(members, fill, defined, allow_external):
+    """Function name -> [Site] over every code section. `defined` records COMDAT fixed-byte counts."""
     sites = defaultdict(list)
     for member in members:
         try:
@@ -77,11 +78,10 @@ def function_sites(members, fill, own=None):
             section = member.coff.section(symbol.section)
             fixed = MINIMUM_FIXED
             if section.flags & SCN_CODE:
-                site = Site(member, section, symbol, fill, own)
+                site = Site(member, section, symbol, fill, defined, allow_external)
                 sites[symbol.name].append(site)
                 fixed = site.fixed if section.flags & SCN_COMDAT else MINIMUM_FIXED
-            if own is not None:
-                own[symbol.name] = max(fixed, own.get(symbol.name, 0))
+            defined[symbol.name] = max(fixed, defined.get(symbol.name, 0))
     return sites
 
 
@@ -89,7 +89,8 @@ def exact_relocation(target, reloc, site):
     """Whether the object's relocation reaches the start of the symbol the signature names."""
     if not target["name"] or NUMBERED.match(target["name"]):
         return False
-    if site.own is not None and site.own.get(target["name"], 0) < MINIMUM_FIXED:
+    default = MINIMUM_FIXED if site.allow_external else 0
+    if site.defined.get(target["name"], default) < MINIMUM_FIXED:
         return False
     member, section = site.member, site.section
     at = next((r for r in section.relocations if r.offset == site.symbol.value + reloc["offset"]), None)

@@ -109,7 +109,7 @@ def main():
 
     roots = {} if args.crt_only else {**find_roots(args.sources, args.vc6, args.bw1), "vc71": args.vc71.resolve()}
     found, sites, stats, per_library, skipped = defaultdict(list), defaultdict(list), Counter(), {}, {}
-    own = {}  # what the open-source libraries define
+    oss_defined, crt_defined = {}, {}
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=args.out.parent.resolve()) as directory:
         scratch = Path(directory)
@@ -118,7 +118,8 @@ def main():
             per_library[library] = {"members": len(members), "symbols": len(raw)}
             for name, signatures in raw.items():
                 found[name].extend(signatures)
-            for name, where in function_sites(members, fill, own if open_source else None).items():
+            defined = oss_defined if open_source else crt_defined
+            for name, where in function_sites(members, fill, defined, allow_external=not open_source).items():
                 sites[name].extend(where)
     if skipped and args.require_all:
         raise SystemExit(f"cannot build {', '.join(skipped)}")

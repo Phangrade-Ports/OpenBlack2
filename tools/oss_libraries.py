@@ -98,18 +98,11 @@ def unpack(archive_name, destination):
         return
     from setup_from_bundle import extract_zst, verify_sha256sums
 
-    # Git's tar, often first in PATH, has no zstd. Windows' own does.
-    system = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
-    path = os.environ["PATH"]
     try:
-        if os.name == "nt":
-            os.environ["PATH"] = f"{system}{os.pathsep}{path}"
         verify_sha256sums(archive, [archive_name])
         extract_zst(archive / archive_name, destination)
     except (subprocess.CalledProcessError, OSError) as error:
         print(f"{archive_name}: cannot unpack ({error})")
-    finally:
-        os.environ["PATH"] = path
 
 
 def find_roots(sources=None, vc6=None, bw1=None):

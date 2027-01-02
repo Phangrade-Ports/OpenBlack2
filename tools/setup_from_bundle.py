@@ -79,9 +79,18 @@ def verify_sha256sums(bundle_dir: Path, required: list[str]) -> None:
         print(f"OK {name}")
 
 
+def tar_executable() -> str:
+    """Prefer Windows System32 tar.exe (has zstd) over Git's usr/bin/tar.exe."""
+    if os.name == "nt":
+        system_tar = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "tar.exe"
+        if system_tar.is_file():
+            return str(system_tar)
+    return "tar"
+
+
 def extract_zst(archive: Path, dest: Path) -> None:
     dest.mkdir(parents=True, exist_ok=True)
-    subprocess.check_call(["tar", "--zstd", "-xf", str(archive), "-C", str(dest)])
+    subprocess.check_call([tar_executable(), "--zstd", "-xf", str(archive), "-C", str(dest)])
 
 
 def resolve_bundle_dir(bundle_path: Path, tmp_ctx: tempfile.TemporaryDirectory | None) -> Path:
