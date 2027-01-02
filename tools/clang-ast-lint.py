@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""32-bit MS-compatible Clang AST Layer 2 gate for OpenBlack2.
+"""32-bit MS-compatible Clang AST Layer 2 gate for BlackWhite2_DecompResearch.
 
 Invokes Clang with VC 7.1 compatibility semantics (--target=i686-pc-windows-msvc,
 -fms-compatibility -fms-compatibility-version=13.10 -std=c++03 -Xclang -fno-wchar)
@@ -12,12 +12,16 @@ and checks semantic rules the lexer cannot certify:
   6. C5 inline virtual ownership (return type, named fields/params, mac_is_weak=1,
      and COMDAT ANY emission before ??_G when --object is supplied).
   7. Semantic ABI exclusion checks against config/BW2W120/abi_exclusions.txt.
+
+Without a VC 7.1 toolchain (public CI) only Clang's own headers are available. A file that fails to parse
+solely because a compiler or SDK header is missing is then reported as skipped; any other parse error fails.
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import functools
 import json
 import os
 from pathlib import Path
@@ -83,6 +87,32 @@ ADDR_COMMENT_RE = re.compile(r"//\s*BW2W120\s+([0-9a-f]{8})\b")
 FUNC_DECL_KINDS = ("FunctionDecl", "CXXMethodDecl", "CXXConstructorDecl", "CXXDestructorDecl")
 
 
+# Headers that only the VC 7.1 toolchain and the DirectX SDK provide.
+TOOLCHAIN_HEADERS = frozenset(
+    """
+    assert.h conio.h crtdbg.h ctype.h direct.h errno.h excpt.h fcntl.h io.h locale.h malloc.h math.h memory.h
+    minmax.h new.h process.h search.h setjmp.h share.h signal.h stdio.h stdlib.h string.h tchar.h time.h typeinfo.h
+    wchar.h wctype.h sys/stat.h sys/timeb.h sys/types.h sys/utime.h
+    algorithm bitset cassert cctype cerrno cfloat ciso646 climits clocale cmath complex csetjmp csignal cstdarg
+    cstddef cstdio cstdlib cstring ctime cwchar cwctype deque exception fstream functional hash_map hash_set iomanip
+    ios iosfwd iostream istream iterator limits list locale map memory new numeric ostream queue set sstream stack
+    stdexcept streambuf string strstream typeinfo utility valarray vector
+    basetsd.h commctrl.h commdlg.h dbghelp.h imm.h mmreg.h mmsystem.h msacm.h objbase.h ole2.h oleauto.h process.h
+    psapi.h richedit.h shellapi.h shlobj.h shlwapi.h tlhelp32.h unknwn.h vfw.h winbase.h windef.h windows.h
+    windowsx.h wingdi.h wininet.h winnls.h winnt.h winreg.h winsock.h winsock2.h winuser.h winver.h ws2tcpip.h
+    d3d9.h d3d9caps.h d3d9types.h d3dx9.h d3dx9core.h d3dx9effect.h d3dx9math.h d3dx9mesh.h d3dx9shader.h
+    d3dx9tex.h ddraw.h dinput.h dmusicc.h dmusici.h dplay8.h dshow.h dsound.h dxdiag.h dxerr9.h dxfile.h strmif.h
+    xinput.h
+    """.split()
+)
+CLANG_ERROR_RE = re.compile(r"^(?:(.*?)(?:\(|:)\d+(?::\d+|,\d+\))?: )?(fatal )?error: (.*)$", re.M)
+MISSING_HEADER_RE = re.compile(r"'([^']+)' file not found")
+
+
+class ToolchainHeaderMissing(Exception):
+    """The file needs a header of the VC 7.1 toolchain or DirectX SDK, and there is none."""
+
+
 def find_clang(override: str | None = None) -> Path:
     exe = ".exe" if os.name == "nt" else ""
     candidates: list[Path] = []
@@ -109,6 +139,9 @@ def find_clang(override: str | None = None) -> Path:
 def find_vc71() -> Path | None:
     for candidate in (
         os.environ.get("VC71_ROOT"),
+        str(ROOT / "build/compilers/msvc7.1-3077"),
+        str(ROOT / "build/compilers/vc71"),
+        str(ROOT / "build/compilers/VC71_3077"),
         str(ROOT / "build/tools/VC71_3077"),
         r"D:\BW2\Toolchain\VC71_3077",
     ):
@@ -162,7 +195,44 @@ def load_compile_db(path: Path) -> dict[Path, list[str]]:
     return db
 
 
-def run_clang_ast(clang: Path, source: Path, extra_flags: list[str], extra_includes: list[str]) -> dict:
+@functools.lru_cache(maxsize=None)
+def clang_builtin_includes(clang: Path) -> Path:
+    """Clang's own headers (stddef.h, stdarg.h, stdint.h, ...), which -cc1 does not search by itself."""
+    out = subprocess.run(
+        [str(clang), "-print-resource-dir"], stdin=subprocess.DEVNULL, capture_output=True, text=True, check=True
+    )
+    include = Path(out.stdout.strip()) / "include"
+    if not include.is_dir():
+        raise RuntimeError(f"clang has no builtin include directory: {include}")
+    return include
+
+
+def check_parse(source: Path, returncode: int, stderr: str, system_dirs: list[Path], have_toolchain: bool) -> None:
+    """Raise unless clang parsed the file's own code: after an error in it the AST is partial.
+
+    Clang recovers from the few constructs of the VC 7.1 STL headers it rejects, so an error inside a
+    system header is no failure unless it is fatal.
+    """
+    if returncode == 0:
+        return
+    errors = CLANG_ERROR_RE.findall(stderr)
+    if not have_toolchain:
+        missing = [MISSING_HEADER_RE.fullmatch(text.strip()) for _, _, text in errors]
+        if errors and all(m and m[1].replace("\\", "/").lower() in TOOLCHAIN_HEADERS for m in missing):
+            raise ToolchainHeaderMissing(", ".join(dict.fromkeys(m[1] for m in missing)))
+    if errors and all(
+        not fatal and file and any(Path(file).resolve().is_relative_to(d) for d in system_dirs)
+        for file, fatal, _ in errors
+    ):
+        return
+    lines = stderr.strip().splitlines()
+    shown = "\n".join(lines[:20] + lines[-1:] if len(lines) > 20 else lines)
+    raise RuntimeError(f"clang AST dump failed for {source} (rc={returncode}): {shown}")
+
+
+def run_clang_ast(
+    clang: Path, source: Path, extra_flags: list[str], extra_includes: list[str], vc71: Path | None
+) -> dict:
     cmd = [
         str(clang),
         "-cc1",
@@ -183,8 +253,9 @@ def run_clang_ast(clang: Path, source: Path, extra_flags: list[str], extra_inclu
     ]
     if source.suffix.lower() in HEADER_EXTS:
         cmd.extend(["-x", "c++"])
-    vc71 = find_vc71()
-    if vc71 and not any(f == "-isystem" for f in extra_flags):
+    if vc71 is None:
+        cmd.extend(["-isystem", str(clang_builtin_includes(clang))])
+    elif not any(f == "-isystem" for f in extra_flags):
         for sub in ("include", "PlatformSDK/Include"):
             inc = vc71 / sub
             if inc.is_dir():
@@ -195,6 +266,8 @@ def run_clang_ast(clang: Path, source: Path, extra_flags: list[str], extra_inclu
     cmd.append(str(source))
 
     proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, cwd=ROOT)
+    system_dirs = [Path(value).resolve() for flag, value in zip(cmd, cmd[1:]) if flag == "-isystem"]
+    check_parse(source, proc.returncode, proc.stderr, system_dirs, vc71 is not None)
     if not proc.stdout.strip().startswith("{"):
         raise RuntimeError(f"clang AST dump failed for {source} (rc={proc.returncode}): {proc.stderr.strip()}")
     return json.loads(proc.stdout)
@@ -747,11 +820,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--mac-weak-tsv", default=None, help="optional TSV with demangled + mac_is_weak columns")
     parser.add_argument("--object", default=None, help="optional compiled .o/.obj for C5 COMDAT ANY & ??_G order check")
     parser.add_argument("--clang", default=None, help="explicit path to clang executable")
+    parser.add_argument("--no-vc71", action="store_true", help="ignore any VC 7.1 toolchain, as on public CI")
     parser.add_argument("--fail", action="store_true", help="exit with status 1 when any hit is reported")
     args = parser.parse_args(argv)
 
     clang = find_clang(args.clang)
-    compile_db = load_compile_db((ROOT / args.compile_db) if not Path(args.compile_db).is_absolute() else Path(args.compile_db))
+    vc71 = None if args.no_vc71 else find_vc71()
+    # The compile commands name the toolchain's include directories.
+    compile_db = load_compile_db(ROOT / args.compile_db) if vc71 else {}
     known_symbols = load_known_symbol_names()
     abi_exclusions = load_abi_exclusions()
     mac_weak_map = load_mac_weak_map(Path(args.mac_weak_tsv)) if args.mac_weak_tsv else {}
@@ -762,9 +838,16 @@ def main(argv: list[str] | None = None) -> int:
     targets = [p for p in targets if not p.is_relative_to(ROOT / "src/zlib")]
 
     total_hits = 0
+    skipped = 0
     for path in targets:
         extra_flags = compile_db.get(path, [])
-        ast = run_clang_ast(clang, path, extra_flags, args.include)
+        try:
+            ast = run_clang_ast(clang, path, extra_flags, args.include, vc71)
+        except ToolchainHeaderMissing as missing:
+            rel = path.relative_to(ROOT) if path.is_relative_to(ROOT) else path
+            print(f"{rel}: SKIPPED on public CI: needs {missing}, which only the VC 7.1/DirectX SDK provides")
+            skipped += 1
+            continue
         lines = path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
         for line_no, msg in analyze_ast(ast, path, lines, known_symbols, abi_exclusions, mac_weak_map, obj_comdats):
             rel = path.relative_to(ROOT) if path.is_relative_to(ROOT) else path
@@ -778,7 +861,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{rel}:{line_no}: {msg}")
         total_hits += 1
 
-    print(f"{total_hits} AST hit(s) across {len(targets)} file(s)")
+    print(f"{total_hits} AST hit(s) across {len(targets) - skipped} file(s), {skipped} skipped")
     return 1 if total_hits and args.fail else 0
 
 

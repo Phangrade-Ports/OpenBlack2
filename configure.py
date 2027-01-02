@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate build.ninja for OpenBlack2 (BW2W120).
+"""Generate build.ninja for BlackWhite2_DecompResearch (BW2W120).
 
 Modules:
   - ScriptLibraryR (Gate 1): splits orig/BW2W120/ScriptLibraryR.dll, compiles and

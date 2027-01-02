@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bootstrap a fresh OpenBlack2 clone from the BW2-Decomp prerequisite bundle.
+"""Bootstrap a fresh BlackWhite2_DecompResearch clone from the BW2-Decomp prerequisite bundle.
 
 Accepts either:
   - A directory containing the `.tar.zst` archives and `SHA256SUMS` (e.g. `J:\\My Drive\\BW2-Decomp`), or
@@ -13,6 +13,7 @@ Usage:
 
 import argparse
 import hashlib
+import os
 from pathlib import Path
 import shutil
 import subprocess

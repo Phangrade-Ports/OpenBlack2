@@ -500,7 +500,7 @@ def versions(project):
 
 def input_paths(project, unit_names=None, root=ROOT):
     root = Path(root)
-    paths = {root / "objdiff.json", root / "configure.py", root / "build.ninja", root / "tools/project.py"}
+    paths = {root / "objdiff.json", root / "configure.py", root / "build.ninja"}
     for version in versions(project):
         paths.update(root / "config" / version / file for file in ("symbols.txt", "splits.txt", "config.yml"))
     wanted = None if unit_names is None else set(unit_names)

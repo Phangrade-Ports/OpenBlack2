@@ -14,7 +14,7 @@ import re
 import sys
 
 SNIPPET = r"""
-	// OpenBlack2 M2: map explicit Windows drive letters via WIBO_DRIVE_<LETTER>.
+	// BlackWhite2_DecompResearch M2: map explicit Windows drive letters via WIBO_DRIVE_<LETTER>.
 	if (inStr && ((inStr[0] >= 'A' && inStr[0] <= 'Z') || (inStr[0] >= 'a' && inStr[0] <= 'z')) && inStr[1] == ':') {
 		char envName[16] = "WIBO_DRIVE_A";
 		envName[11] = (inStr[0] >= 'a' && inStr[0] <= 'z') ? (char)(inStr[0] - 'a' + 'A') : inStr[0];

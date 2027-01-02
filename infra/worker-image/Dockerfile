@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# Private OpenBlack2 AWS Spot worker image (M2: wibo + WIBO_DRIVE_E + VC 7.1 RTM + VC 6.0 SP5).
+# Private BlackWhite2_DecompResearch AWS Spot worker image (M2: wibo + WIBO_DRIVE_E + VC 7.1 RTM + VC 6.0 SP5).
 # Never push this built image to a public registry; it unpacks copyrighted toolchains from bundle/.
 
 FROM ubuntu:24.04 AS wibo-builder

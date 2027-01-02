@@ -1,4 +1,4 @@
-# OpenBlack2 Linux `wibo` + VC 7.1 Worker Image (`M2`)
+# BlackWhite2_DecompResearch Linux `wibo` + VC 7.1 Worker Image (`M2`)
 
 Builds and certifies the private x86-64 Linux Spot worker container (`c7i` / `c7a`) required by [SWARM_AND_QUALITY_PROCESS.md](../../docs/SWARM_AND_QUALITY_PROCESS.md) (`M2`).
 

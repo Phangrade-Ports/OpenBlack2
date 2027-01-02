@@ -1,0 +1,89 @@
+name: lint
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang
+          python -m pip install pyyaml clang-format==22.1.8
+
+      # The ref whose merge base the change checks compare with. A push compares with the
+      # previous tip of main, or its first parent where that commit is gone.
+      - name: Select base
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            base=origin/main
+          elif git merge-base "$BEFORE" HEAD >/dev/null 2>&1; then
+            base=$BEFORE
+          else
+            base=HEAD~1
+          fi
+          echo "BASE=$base" >> "$GITHUB_ENV"
+
+      # clang-format skips the files .clang-format-ignore lists.
+      - name: clang-format
+        if: ${{ !cancelled() }}
+        run: |
+          clang-format --version
+          git ls-files -z -- 'src/*.c' 'src/*.cpp' 'src/*.h' 'src/*.hpp' 'src/*.inl' 'include/*.h' 'include/*.hpp' 'include/*.inl' |
+            xargs -0 clang-format --dry-run --Werror
+
+      - name: Python syntax
+        if: ${{ !cancelled() }}
+        run: python -m py_compile configure.py tools/*.py infra/worker-image/*.py
+
+      - name: Address comments
+        if: ${{ !cancelled() }}
+        run: python tools/check_addr_comments.py
+
+      - name: Symbol order
+        if: ${{ !cancelled() }}
+        run: python tools/check-symbols-order.py
+
+      - name: Table order
+        if: ${{ !cancelled() }}
+        run: python tools/check-tables.py
+
+      - name: Configured units have splits
+        if: ${{ !cancelled() }}
+        run: python tools/split-gaps.py --check --units
+
+      - name: Review lint
+        if: ${{ !cancelled() }}
+        run: python tools/review-lint.py "$BASE" --fail
+
+      # A push to main lints every C++ file; a pull request the files it changes.
+      - name: Clang AST lint
+        if: ${{ !cancelled() }}
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            python tools/clang-ast-lint.py "$BASE" --fail
+          else
+            git ls-files -z -- 'src/*.cpp' 'include/*.h' 'include/*.hpp' 'include/*.inl' ':!src/boost' ':!src/qhull' |
+              sed -z 's/^/--source=/' | xargs -0 python tools/clang-ast-lint.py --fail
+          fi

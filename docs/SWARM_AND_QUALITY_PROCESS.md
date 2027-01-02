@@ -1,4 +1,4 @@
-# OpenBlack2 swarm execution and quality gates
+# BlackWhite2_DecompResearch swarm execution and quality gates
 
 This is the operating procedure for the BW2W120 pilot and subsequent AWS runs. The [engineering charter](../AGENTS.md) governs source and evidence. [Carbon readiness findings](carbon_readiness_review.md) and the Wave 3/4 reports describe the research inputs. The execution waves below use those inputs.
 
@@ -57,11 +57,13 @@ Build the complete TU with its recorded flags. Run `label-objects.py` against th
 
 ### Layer 2 — Lexer, addresses and Clang AST
 
-Run whole-file clang-format 22 checks, `tools/review-lint.py origin/main --fail`, `tools/check_addr_comments.py` and the project min/max check. Inspect tracked changes and untracked sources. Reject commentary, placeholder names, cast-based layout access, magic constants, backward jumps and unapproved pragmas or externs. Validate each image independently. Shared declarations stack white before ScriptLibraryR.
+Run whole-file clang-format 22 checks, `tools/review-lint.py origin/main --fail`, `tools/check_addr_comments.py` and `tools/minmax-scan.py --verify` on each touched file. Inspect tracked changes and untracked sources. Reject commentary, placeholder names, cast-based layout access, magic constants, backward jumps and unapproved pragmas or externs. Validate each image independently. Shared declarations stack white before ScriptLibraryR.
 
 The Mac oracle retains the 195,744 defined section symbols from the [verified 1.0.1 member](wave4/report_4_3_g26_g27_closure.md). Read the i386 Mach-O LC_SYMTAB in nlist order, keep N_SECT rows with a section and VA, and stable-sort by VA. The uniform .text tag is a lookup convention. Preserve duplicate internal spellings at distinct addresses. Omit undefined and absolute entries and all image bytes. The 67 tab-separated exclusion rows come from the discrepancy group in `abi_reconciliation_v12.tsv`. Each contains white VA, Mac VA and withdrawn signature. Reject those pairs and suppress the prior name at generation even when a comment omits a numeric Mac VA. Preserve independently proven replacement identities.
 
 Run `tools/clang-ast-lint.py origin/main --fail` (32-bit MS-compatible Clang AST pass with C++03 and `/Zc:wchar_t-` semantics over `compile_commands.json`). It checks actual bool and enum types, casts, member and parameter naming, anonymous layout access, newly introduced helpers, include DAG and C5 virtual ownership (requiring `mac_is_weak=1`, COMDAT ANY emission before `??_G` in the owner, known return type, named fields and zero consumer regressions for inline virtuals). The lexer cannot certify these semantic checks.
+
+Public CI (`.github/workflows/lint.yml`) repeats the parts of Layer 2 that need no game files or compiler, plus the symbol, table and `split-gaps.py --check --units` checks. It has no VC 7.1 or DirectX SDK headers, so it reports files that include them as skipped by the AST lint. `minmax-scan.py --verify`, the AST lint of those files and Layers 1.5, 3 and 4 run only on a host with the toolchain.
 
 ### Layer 3 — Readability reviewer, then repeat Layer 2
 

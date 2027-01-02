@@ -137,9 +137,9 @@ Derived from sealed Waves 3–4 (`plan_wave3_prep_blueprint.md`, `wave3/`, `wave
 
 ## 5. BW1 -> BW2 Reuse Policy (No Need to Wait for BW1 100%)
 
-- **Tooling (`tools/`, `3B-3` 49-script matrix + `C1`/`C4`/`C6` updates):**
+- **Tooling (`tools/`, from the `3B-3` 49-script matrix + `C1`/`C4`/`C6` updates):**
   - `20` scripts reuse verbatim (`setup-merge-drivers.py`, `split-gaps.py`, `decomp-diff.py`, `decomp-regress.py`, `check-symbols-order.py`, `symbols_txt.py`, `decomp_binary.py`, `decomp-relocs.py`, etc.).
-  - `12` scripts port with targeted VC 7.1 patches (`project.py`, `label-objects.py`, `relabel-initializers.py`, `funclets.py`, `mark-shared-comdats.py`, `rdata-r-ranges.py`, `merge-symbols.py`, `comdat-scan.py`, `decomp-verify.py`, `codegen-check.py`, `review-lint.py` [with `C6` strict comment rules], `check-tables.py`).
+  - `11` scripts port with targeted VC 7.1 patches (`label-objects.py`, `relabel-initializers.py`, `funclets.py`, `mark-shared-comdats.py`, `rdata-r-ranges.py`, `merge-symbols.py`, `comdat-scan.py`, `decomp-verify.py`, `codegen-check.py`, `review-lint.py` [with `C6` strict comment rules], `check-tables.py`).
   - `17` scripts are `new_for_bw2` (`configure.py`, `pre_dtk_patch.py`, `post_link_patch.py` [with `C4` dual-module container normalization], `ehtables.py` for 28-byte VC 7.1 `FuncInfo`, VC 7.1 package downloader, BW2 validators incl. `C1` `check_addr_comments.py`, parking VC6 `c2_*` internals).
 - **Source & Libraries:**
   - Verbatim upstream/BW1 carry-overs: `TbIME.cpp` + `TbIMEImpl.cpp` (VC6), `libjpeg 6b` (VC6), `zlib 1.1.3` (VC 7.1, `69/69` byte-matched in `ScriptLibraryR.dll`, separate archive order per image).
@@ -167,12 +167,13 @@ Derived from sealed Waves 3–4 (`plan_wave3_prep_blueprint.md`, `wave3/`, `wave
 4. **Mac cross-check:** Every touched/named function and global matches `BW2M101` (or has explicit Windows binary proof if inlined/divergent).
 5. **Code hygiene:**
    - `clang-format` 22 clean on all touched files.
-   - `tools/minmax-scan.py --verify` clean.
+   - `tools/minmax-scan.py --verify <file>` clean for every touched `.cpp` (`--unit <consumer>` for a header).
    - `tools/review-lint.py origin/main --fail` exits `0` (0 placeholder hits, 0 forbidden comments).
-   - `tools/check_addr_comments.py`, `tools/check-tables.py`, `tools/check-symbols-order.py`, `tools/split-gaps.py --check` all pass.
+   - `tools/check_addr_comments.py`, `tools/check-tables.py`, `tools/check-symbols-order.py`, `tools/split-gaps.py --check --units` all pass.
    - Readability-only passes verified with `tools/codegen-check.py snapshot`/`compare`.
    - Zero `extern`, zero new `.cpp` helpers, zero source commentary, zero clean-room violations.
-6. **Disk & scratch hygiene (`C8`):** Keep investigation notes outside the repository; delete `build/probe-*`, scratch `.obj`/`.pdb`/`.exe` outputs, and finished/merged git worktrees immediately after verification.
+6. **CI vs. local gates:** `.github/workflows/lint.yml` runs the checks that need no game files or compiler (`clang-format`, `py_compile`, `check_addr_comments.py`, `check-symbols-order.py`, `check-tables.py`, `split-gaps.py --check --units`, `review-lint.py`, `clang-ast-lint.py`). Everything that needs `orig/`, VC 7.1 or built objects (items 1–3, `minmax-scan.py --verify`, `codegen-check.py`) runs locally only. CI also skips, with a notice, the AST lint of any file that includes a VC 7.1 or DirectX SDK header: run `clang-ast-lint.py origin/main --fail` locally for those. Green CI alone never certifies a PR.
+7. **Disk & scratch hygiene (`C8`):** Keep investigation notes outside the repository; delete `build/probe-*`, scratch `.obj`/`.pdb`/`.exe` outputs, and finished/merged git worktrees immediately after verification.
 
 ### PR Description & Review Etiquette
 - **Max 15 lines, direct and technical** (no evidence essays, no attempt history):

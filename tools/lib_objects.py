@@ -12,6 +12,7 @@ per member, from which `dtk coff split` reads the members' .bss sizes and __exce
     python tools/lib_objects.py <config.yml> <lib_objects.json> <output config.yml>
 """
 
+import argparse
 from dataclasses import dataclass
 import json
 from pathlib import Path
@@ -106,7 +107,11 @@ def unalign_empty_sections(path):
 
 
 def main():
-    config, listing, output = map(Path, sys.argv[1:4])
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    for name in ("config", "listing", "output"):
+        parser.add_argument(name, type=Path)
+    args = parser.parse_args()
+    config, listing, output = args.config, args.listing, args.output
     text = split_config(config.read_text(encoding="utf-8"), read_objects(listing))
     if not output.is_file() or output.read_text(encoding="utf-8") != text:
         output.parent.mkdir(parents=True, exist_ok=True)
