@@ -1,3 +1,4 @@
+x86_signatures: build/signatures/vc71_crt
 object_base: orig/BW2W120
 name: ScriptLibraryR
 object: ScriptLibraryR.dll
@@ -7,3 +8,13 @@ splits: config/BW2W120/ScriptLibraryR/splits.txt
 linker_version: "7.10"
 generate_exports: true
 generate_imports: true
+add_relocations:
+# __mtinitlocks and __mtdeletelocks compare with the end of _locktable, where spawnve.obj's data starts
+  - source: 0x1003F164
+    type: x86_abs32
+    target: '__locktable'
+    addend: 0x120
+  - source: 0x1003F184
+    type: x86_abs32
+    target: '__locktable'
+    addend: 0x120

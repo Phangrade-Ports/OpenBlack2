@@ -56,3 +56,520 @@ zlib/infutil.c:
 
 zlib/inffast.c:
 	.text       start:0x10038E10 end:0x10039164
+
+lib/libcpmt/newop.obj:
+	.text       start:0x1003A645 end:0x1003A669 align:1
+
+lib/libcmt/free.obj:
+	.text       start:0x1003A7A7 end:0x1003A818 align:1
+	.rdata      start:0x10057860 end:0x1005786C
+
+lib/libcmt/stat.obj:
+	.text       start:0x1003A83D end:0x1003ACAE align:1
+	.rdata      start:0x1005786C end:0x10057893
+
+lib/libcmt/sprintf.obj:
+	.text       start:0x1003ACAE end:0x1003AD37 align:1
+
+lib/libcmt/splitpat.obj:
+	.text       start:0x1003AD37 end:0x1003AE7F align:1
+
+lib/libcmt/fullpath.obj:
+	.text       start:0x1003AE7F end:0x1003AF29 align:1
+
+lib/libcmt/memmove.obj:
+	.text       start:0x1003B060 end:0x1003B39D
+
+lib/libcmt/delete.obj:
+	.text       start:0x1003B404 end:0x1003B409
+
+lib/libcmt/trnsctrl.obj:
+	.text       start:0x1003B409 end:0x1003B80C align:1
+
+lib/libcmt/exsup.obj:
+	.text       start:0x1003B80C end:0x1003B8FA
+	.data       start:0x10093034 end:0x10093044
+
+lib/libcmt/ftol2.obj:
+	.text       start:0x1003BC00 end:0x1003BC75
+
+lib/libcmt/fclose.obj:
+	.text       start:0x1003BDDC end:0x1003BE79
+	.rdata      start:0x10057930 end:0x1005793C
+
+lib/libcmt/strstr.obj:
+	.text       start:0x1003BEF0 end:0x1003BF76
+
+lib/libcmt/malloc.obj:
+	.text       start:0x1003BF76 end:0x1003C02F align:1
+	.rdata      start:0x10057950 end:0x1005795C
+
+lib/libcmt/snprintf.obj:
+	.text       start:0x1003C02F end:0x1003C086 align:1
+
+lib/libcmt/strtok.obj:
+	.text       start:0x1003C086 end:0x1003C13B align:1
+
+lib/libcmt/fgets.obj:
+	.text       start:0x1003C13B end:0x1003C1C1 align:1
+	.rdata      start:0x10057960 end:0x1005796C
+
+lib/libcmt/chkstk.obj:
+	.text       start:0x1003C1D0 end:0x1003C20D
+
+lib/libcmt/acos.obj:
+	.text       start:0x1003C210 end:0x1003C2DB
+	.data       start:0x10093340 end:0x10093348
+
+lib/libcmt/asin.obj:
+	.text       start:0x1003C2E0 end:0x1003C3AB
+	.data       start:0x10093350 end:0x10093358
+
+lib/libcmt/pow.obj:
+	.text       start:0x1003C3B0 end:0x1003C63A
+	.data       start:0x10093360 end:0x1009336C
+
+lib/libcmt/fwrite.obj:
+	.text       start:0x1003C63A end:0x1003C78D align:1
+	.rdata      start:0x10057970 end:0x1005797C
+
+lib/libcmt/realloc.obj:
+	.text       start:0x1003C78D end:0x1003C93A align:1
+	.rdata      start:0x10057980 end:0x1005798C
+
+lib/libcmt/strncmp.obj:
+	.text       start:0x1003C940 end:0x1003C979
+
+lib/libcmt/fread.obj:
+	.text       start:0x1003C979 end:0x1003CAAE align:1
+	.rdata      start:0x10057990 end:0x1005799C
+
+lib/libcmt/strncpy.obj:
+	.text       start:0x1003CAB0 end:0x1003CBD4
+
+lib/libcmt/vsprintf.obj:
+	.text       start:0x1003CC32 end:0x1003CCB9 align:1
+
+lib/libcmt/fgetc.obj:
+	.text       start:0x1003CE9E end:0x1003CF3E align:1
+	.rdata      start:0x100579D8 end:0x100579F4
+
+lib/libcmt/strtod.obj:
+	.text       start:0x1003CF3E end:0x1003CFCC align:1
+
+lib/libcmt/floor_pentium4.obj:
+	.text       start:0x1003D270 end:0x1003D391
+	.rdata      start:0x10057A10 end:0x10057A60
+
+lib/libcmt/wcslen.obj:
+	.text       start:0x1003D391 end:0x1003D3A7 align:1
+
+lib/libcmt/wcscat.obj:
+	.text       start:0x1003D3A7 end:0x1003D3ED align:1
+
+lib/libcmt/_ctype.obj:
+	.text       start:0x1003D3ED end:0x1003D6CD align:1
+
+lib/libcmt/wcsncpy.obj:
+	.text       start:0x1003D6CD end:0x1003D70A align:1
+
+lib/libcmt/fflush.obj:
+	.text       start:0x1003D739 end:0x1003D8F2 align:1
+	.rdata      start:0x10057A60 end:0x10057A84
+
+lib/libcmt/fputs.obj:
+	.text       start:0x1003D8F2 end:0x1003D963 align:1
+	.rdata      start:0x10057A88 end:0x10057A94
+
+lib/libcmt/thread.obj:
+	.text       start:0x1003D969 end:0x1003DACA align:1
+	.rdata      start:0x10057A98 end:0x10057AA4
+
+lib/libcmt/exsup3.obj:
+	.text       start:0x1003DACC end:0x1003DBD5
+
+lib/libcmt/toupper.obj:
+	.text       start:0x1003DBD5 end:0x1003DCC8 align:1
+
+lib/libcmt/bsearch.obj:
+	.text       start:0x1003DCC8 end:0x1003DD54
+
+lib/libcmt/strtol.obj:
+	.text       start:0x1003DD54 end:0x1003DF41
+
+lib/libcmt/qsort.obj:
+	.text       start:0x1003DF50 end:0x1003E263
+
+lib/libcmt/tolower.obj:
+	.text       start:0x1003E287 end:0x1003E379 align:1
+
+lib/libcmt/fstat.obj:
+	.text       start:0x1003E379 end:0x1003E635 align:1
+	.rdata      start:0x10057AA8 end:0x10057AB4
+
+lib/libcmt/getcwd.obj:
+	.text       start:0x1003E635 end:0x1003E7E4 align:1
+	.rdata      start:0x10057AB8 end:0x10057AD4
+
+lib/libcmt/calloc.obj:
+	.text       start:0x1003E7E4 end:0x1003E89F
+	.rdata      start:0x10057AD8 end:0x10057AE4
+
+lib/libcmt/strupr.obj:
+	.text       start:0x1003E89F end:0x1003E9B3 align:1
+	.rdata      start:0x10057AE8 end:0x10057AF4
+
+lib/libcmt/align.obj:
+	.text       start:0x1003E9B3 end:0x1003EBBE align:1
+
+lib/libcmt/strlen.obj:
+	.text       start:0x1003EC10 end:0x1003EC9B
+
+lib/libcmt/memcpy.obj:
+	.text       start:0x1003ECA0 end:0x1003EFDD
+
+lib/libcmt/ehprolog.obj:
+	.text       start:0x1003EFE0 end:0x1003EFFF
+
+lib/libcmt/sbheap.obj:
+	.text       start:0x1003F28B end:0x10040208 align:1
+
+lib/libcmt/sehprolg.obj:
+	.text       start:0x10040208 end:0x10040254
+
+lib/libcmt/spawnve.obj:
+	.text       start:0x10040254 end:0x100403F0
+	.rdata      start:0x10057B04 end:0x10057B07
+	.data       start:0x100934A8 end:0x100934B8
+
+lib/libcmt/mbsicmp.obj:
+	.text       start:0x100403F0 end:0x1004053B
+
+lib/libcmt/mbsrchr.obj:
+	.text       start:0x1004053B end:0x100405A6 align:1
+
+lib/libcmt/dosmap.obj:
+	.text       start:0x100405A6 end:0x1004062B align:1
+	.data       start:0x100934B8 end:0x10093620
+
+lib/libcmt/dtoxtime.obj:
+	.text       start:0x1004062B end:0x10040739 align:1
+
+lib/libcmt/drive.obj:
+	.text       start:0x10040739 end:0x100408AC align:1
+	.rdata      start:0x10057B08 end:0x10057B24
+
+lib/libcmt/mbtolwr.obj:
+	.text       start:0x100408AC end:0x10040931
+
+lib/libcmt/mbspbrk.obj:
+	.text       start:0x10040931 end:0x100409D4 align:1
+
+lib/libcmt/_flsbuf.obj:
+	.text       start:0x100409D4 end:0x10040AED
+
+lib/libcmt/output.obj:
+	.text       start:0x10040AED end:0x10041394 align:1
+	.rdata      start:0x10057B28 end:0x10057B9B
+	.data       start:0x10093620 end:0x10093628
+
+lib/libcmt/mbsnbcpy.obj:
+	.text       start:0x1004193B end:0x100419CE align:1
+
+lib/libcmt/seccinit.obj:
+	.text       start:0x100419CE end:0x10041A34 align:1
+
+lib/libcmt/msize.obj:
+	.text       start:0x10041BA8 end:0x10041C1E
+	.rdata      start:0x10057DB8 end:0x10057DC4
+
+lib/libcmt/cvt.obj:
+	.text       start:0x10041C1E end:0x1004201D align:1
+	.rdata      start:0x10057DC8 end:0x10057DD6
+
+lib/libcmt/fp8.obj:
+	.text       start:0x1004201D end:0x1004202F align:1
+
+lib/libcmt/testfdiv.obj:
+	.text       start:0x1004202F end:0x10042098 align:1
+	.rdata      start:0x10057DD8 end:0x10057E15
+
+lib/libcmt/hooks.obj:
+	.text       start:0x10042FA7 end:0x10043021 align:1
+	.rdata      start:0x10057EE0 end:0x10057EFC
+	.data       start:0x10093740 end:0x10093744
+
+lib/libcmt/lowhelpr.obj:
+	.text       start:0x10043030 end:0x1004307C
+
+lib/libcmt/strcat.obj:
+	.text       start:0x100430F0 end:0x100431E8
+
+lib/libcmt/strcmp.obj:
+	.text       start:0x100431F0 end:0x10043278
+
+lib/libcmt/closeall.obj:
+	.text       start:0x100434C2 end:0x1004355D align:1
+	.rdata      start:0x10057F00 end:0x10057F0C
+
+lib/libcmt/close.obj:
+	.text       start:0x1004355D end:0x1004367B align:1
+	.rdata      start:0x10057F10 end:0x10057F1C
+
+lib/libcmt/_freebuf.obj:
+	.text       start:0x1004367B end:0x100436A6 align:1
+
+lib/libcmt/_open.obj:
+	.text       start:0x100436A6 end:0x1004380E align:1
+
+lib/libcmt/stream.obj:
+	.text       start:0x1004380E end:0x10043930 align:1
+	.rdata      start:0x10057F20 end:0x10057F2C
+
+lib/libcmt/strchr.obj:
+	.text       start:0x10043930 end:0x100439FE
+
+lib/libcmt/_filbuf.obj:
+	.text       start:0x100439FE end:0x10043ADF align:1
+
+lib/libcmt/87disp.obj:
+	.text       start:0x10043AE0 end:0x10043CAA
+	.data       start:0x10093780 end:0x100937AC
+
+lib/libcmt/genexcep.obj:
+	.text       start:0x10043CB0 end:0x10043D03
+
+lib/libcmt/common.obj:
+	.text       start:0x10043D10 end:0x10043E9C
+	.rdata      start:0x10057F30 end:0x10057F74
+
+lib/libcmt/pow_pentium4.obj:
+	.text       start:0x10043FC0 end:0x10044B10
+	.rdata      start:0x10057FA0 end:0x1005B8D0
+
+lib/libcmt/87tran.obj:
+	.text       start:0x10044B10 end:0x10044D17
+	.data       start:0x100937B0 end:0x1009380A
+
+lib/libcmt/powhlp.obj:
+	.text       start:0x10044D17 end:0x10044EE7 align:1
+	.rdata      start:0x1005B8D0 end:0x1005B8D8
+
+lib/libcmt/write.obj:
+	.text       start:0x10044EE7 end:0x10045160 align:1
+	.rdata      start:0x1005B8D8 end:0x1005B8E4
+
+lib/libcmt/read.obj:
+	.text       start:0x10045160 end:0x100453E6
+	.rdata      start:0x1005B8E8 end:0x1005B8F4
+
+lib/libcmt/cfin.obj:
+	.text       start:0x10045520 end:0x100455B5
+
+lib/libcmt/stdenvp.obj:
+	.text       start:0x100455B5 end:0x1004567C align:1
+
+lib/libcmt/winxfltr.obj:
+	.text       start:0x100459AC end:0x10045B57
+	.data       start:0x10093818 end:0x100938A0
+
+lib/libcmt/floor.obj:
+	.text       start:0x10045FBF end:0x10046092 align:1
+	.data       start:0x1009393C end:0x10093940
+
+lib/libcmt/isctype.obj:
+	.text       start:0x10046092 end:0x10046130 align:1
+
+lib/libcmt/commit.obj:
+	.text       start:0x10046C36 end:0x10046CF2 align:1
+	.rdata      start:0x1005BF88 end:0x1005BF94
+
+lib/libcmt/ctype.obj:
+	.text       start:0x100472F3 end:0x100472FF align:1
+	.rdata      start:0x1005BFC0 end:0x1005C4C4
+	.data       start:0x10093B20 end:0x10093B28
+
+lib/libcmt/osfinfo.obj:
+	.text       start:0x100472FF end:0x10047740 align:1
+	.rdata      start:0x1005C4C8 end:0x1005C4FC
+
+lib/libcmt/memset.obj:
+	.text       start:0x10047740 end:0x100477A0
+
+lib/libcmt/resetstk.obj:
+	.text       start:0x100477A0 end:0x10047883
+
+lib/libcmt/expand.obj:
+	.text       start:0x10047883 end:0x1004792D align:1
+	.rdata      start:0x1005C500 end:0x1005C50C
+
+lib/libcmt/cenvarg.obj:
+	.text       start:0x10047BA2 end:0x10047D9D align:1
+
+lib/libcmt/access.obj:
+	.text       start:0x10047D9D end:0x10047DE3 align:1
+
+lib/libcmt/mbschr.obj:
+	.text       start:0x10047DE3 end:0x10047E5E align:1
+
+lib/libcmt/stricmp.obj:
+	.text       start:0x10047E5E end:0x10047EC7 align:1
+
+lib/libcmt/strrchr.obj:
+	.text       start:0x10047ED0 end:0x10047EFD
+
+lib/libcmt/strpbrk.obj:
+	.text       start:0x100485B0 end:0x100485F0
+
+lib/libcmt/lseek.obj:
+	.text       start:0x100485F0 end:0x1004870F
+	.rdata      start:0x1005C5C8 end:0x1005C5D4
+
+lib/libcmt/_getbuf.obj:
+	.text       start:0x1004870F end:0x10048753 align:1
+
+lib/libcmt/isatty.obj:
+	.text       start:0x10048753 end:0x1004877D align:1
+
+lib/libcmt/wctomb.obj:
+	.text       start:0x1004877D end:0x10048804 align:1
+
+lib/libcmt/ulldvrm.obj:
+	.text       start:0x10048810 end:0x100488A5
+
+lib/libcmt/intrncvt.obj:
+	.text       start:0x10048B58 end:0x10048FBC
+	.data       start:0x10093C70 end:0x10093CA0
+
+lib/libcmt/_fptostr.obj:
+	.text       start:0x10048FBC end:0x10049033
+
+lib/libcmt/cfout.obj:
+	.text       start:0x10049033 end:0x10049159 align:1
+
+lib/libcmt/crt0fp.obj:
+	.text       start:0x10049159 end:0x10049162 align:1
+
+lib/libcmt/ieee87.obj:
+	.text       start:0x10049162 end:0x1004934F align:1
+
+lib/libcmt/validate.obj:
+	.text       start:0x1004934F end:0x1004939F align:1
+
+lib/libcmt/abort.obj:
+	.text       start:0x1004939F end:0x100493B7 align:1
+
+lib/libcmt/open.obj:
+	.text       start:0x100493B7 end:0x10049748 align:1
+	.rdata      start:0x1005C658 end:0x1005C674
+
+lib/libcmt/87except.obj:
+	.text       start:0x10049748 end:0x10049840
+
+lib/libcmt/adj_fdiv.obj:
+	.text       start:0x10049840 end:0x1004A5CB
+	.data       start:0x10093CA0 end:0x10093E00
+
+lib/libcmt/frnd.obj:
+	.text       start:0x1004A5CB end:0x1004A5DC align:1
+
+lib/libcmt/ieeemisc.obj:
+	.text       start:0x1004A5DC end:0x1004AAA6
+
+lib/libcmt/lseeki64.obj:
+	.text       start:0x1004AC4B end:0x1004AD8C align:1
+	.rdata      start:0x1005C678 end:0x1005C684
+
+lib/libcmt/strgtold.obj:
+	.text       start:0x1004AD8C end:0x1004B20C
+
+lib/libcmt/fpexcept.obj:
+	.text       start:0x1004B20F end:0x1004BA1E align:1
+	.rdata      start:0x1005C684 end:0x1005C715
+	.data       start:0x10093E30 end:0x10093F18
+
+lib/libcmt/fpctrl.obj:
+	.text       start:0x1004BA1E end:0x1004BAAF align:1
+	.data       start:0x10093F18 end:0x10093F30
+
+lib/libcmt/strftime.obj:
+	.text       start:0x1004BAAF end:0x1004C6C7 align:1
+	.rdata      start:0x1005C718 end:0x1005C85C
+	.data       start:0x10093F30 end:0x10093FF0
+
+lib/libcmt/initnum.obj:
+	.text       start:0x1004CC23 end:0x1004CE82 align:1
+
+lib/libcmt/initctyp.obj:
+	.text       start:0x1004D1CD end:0x1004D408 align:1
+
+lib/libcmt/initcoll.obj:
+	.text       start:0x1004D408 end:0x1004D40B
+
+lib/libcmt/strcspn.obj:
+	.text       start:0x1004D410 end:0x1004D456
+
+lib/libcmt/memcmp.obj:
+	.text       start:0x1004DD50 end:0x1004DE08
+
+lib/libcmt/convrtcp.obj:
+	.text       start:0x1004DE08 end:0x1004E014
+	.rdata      start:0x1005D678 end:0x1005D684
+
+lib/libcmt/_stricmp.obj:
+	.text       start:0x1004E020 end:0x1004E06E
+
+lib/libcmt/atox.obj:
+	.text       start:0x1004E06E end:0x1004E1A2 align:1
+
+lib/libcmt/getenv.obj:
+	.text       start:0x1004E1A2 end:0x1004E262 align:1
+	.rdata      start:0x1005D688 end:0x1005D694
+
+lib/libcmt/mantold.obj:
+	.text       start:0x1004E262 end:0x1004E41A align:1
+
+lib/libcmt/x10fout.obj:
+	.text       start:0x1004E41A end:0x1004E6A8 align:1
+	.rdata      start:0x1005D694 end:0x1005D6B3
+
+lib/libcmt/chsize.obj:
+	.text       start:0x1004EA91 end:0x1004EC69 align:1
+	.rdata      start:0x1005D6E8 end:0x1005D6F4
+
+lib/libcmt/ldexp.obj:
+	.text       start:0x1004EC69 end:0x1004EE54 align:1
+
+lib/libcmt/tenpow.obj:
+	.text       start:0x1004EE54 end:0x1004F10C
+
+lib/libcmt/strnicmp.obj:
+	.text       start:0x1004F233 end:0x1004F2B2 align:1
+
+lib/libcmt/xtoa.obj:
+	.text       start:0x1004F2B2 end:0x1004F414 align:1
+
+lib/libcmt/llmul.obj:
+	.text       start:0x1004F420 end:0x1004F454
+
+lib/libcmt/mbsnbico.obj:
+	.text       start:0x1004F454 end:0x1004F4A2
+
+lib/libcmt/wtombenv.obj:
+	.text       start:0x1004F4A2 end:0x1004F532 align:1
+
+lib/libcmt/setmode.obj:
+	.text       start:0x1004F532 end:0x1004F635 align:1
+	.rdata      start:0x1005D6F8 end:0x1005D704
+
+lib/libcmt/_strnicm.obj:
+	.text       start:0x1004F8B0 end:0x1004F911
+
+lib/libcmt/setenv.obj:
+	.text       start:0x1004FCB1 end:0x1004FF34 align:1
+
+lib/libcmt/strdup.obj:
+	.text       start:0x1004FF34 end:0x1004FF5F
+
+lib/libcmt/fileno.obj:
+	.text       start:0x1005018E end:0x10050196 align:1

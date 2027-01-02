@@ -22,6 +22,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "tools"))
+import lib_objects  # noqa: E402
 import ninja_syntax  # noqa: E402
 
 DEFAULT_VERSION = "BW2W120"
@@ -138,6 +139,8 @@ def run_fold(dtk: Path, unit: str, config_json_path: Path, config_yml: Path, com
         ],
         cwd=ROOT,
     )
+    if unit.startswith("lib/"):
+        lib_objects.unalign_empty_sections(folded)
 
 
 def verify_sha1(file_path: Path, sha1_file: Path, stamp_path: Path) -> None:
@@ -190,6 +193,7 @@ def generate_ninja(args) -> None:
 
     objdiff = find_tool(os.environ.get("OBJDIFF_CLI"), f"objdiff-cli{EXE}",
                         [ROOT / "build/tools" / f"objdiff-cli{EXE}", dtk.with_name(f"objdiff-cli{EXE}")])
+    llvm_ar = lld_link.with_name(f"llvm-ar{EXE}")
     project = []
     version = args.version
     py = sys.executable
@@ -201,6 +205,8 @@ def generate_ninja(args) -> None:
     sl_sha1 = f"config/{version}/ScriptLibraryR/build.sha1"
     sl_orig = f"orig/{version}/ScriptLibraryR.dll"
     sl_dir = f"build/{version}/ScriptLibraryR"
+    sl_libs = f"config/{version}/ScriptLibraryR/lib_objects.json"
+    sl_split_cfg = f"{sl_dir}/config.yml"
     sl_json = f"{sl_dir}/config.json"
     sl_args = f"{sl_dir}/args.rsp"
     sl_rsp = f"{sl_dir}/link.rsp"
@@ -216,12 +222,18 @@ def generate_ninja(args) -> None:
     w_orig = f"orig/{version}/white-merged.exe"
     w_pre = f"build/{version}/white-preprocessed.exe"
     w_dir = f"build/{version}/white"
+    w_libs = f"config/{version}/lib_objects.json"
+    w_split_cfg = f"{w_dir}/config.yml"
     w_json = f"{w_dir}/config.json"
     w_args = f"{w_dir}/args.rsp"
     w_rsp = f"{w_dir}/link.rsp"
     w_linked = f"{w_dir}/white-linked.exe"
     w_out = f"{w_dir}/white-merged.exe"
     w_ok = f"{w_dir}/ok"
+
+    sl_objects = lib_objects.read_objects(ROOT / sl_libs)
+    w_objects = lib_objects.read_objects(ROOT / w_libs)
+    signatures = "build/signatures/vc71_crt/manifest.json"  # the directory both config.yml files name
 
     with (ROOT / "build.ninja").open("w", encoding="utf-8", newline="\n") as f:
         n = ninja_syntax.Writer(f)
@@ -244,6 +256,12 @@ def generate_ninja(args) -> None:
             description="SPLIT $in",
             restat=True,
         )
+        n.rule(
+            name="x86_signatures",
+            command='$python tools/gen_x86_signatures.py --vc71 "$vc71" --dtk "$dtk" -o build/signatures/vc71_crt',
+            description="SIGNATURES $out",
+        )
+        lib_objects.add_rules(n, llvm_ar, os.name == "nt")
         # Keep the compiler invocation visible to Ninja compdb and both replay tools.
         cl = ('"$vc71/bin/cl.exe" /X /I"$vc71/include" /I"$vc71/PlatformSDK/Include" '
               '$cflags /Fo$out /Fd$out.pdb $in')
@@ -281,17 +299,27 @@ def generate_ninja(args) -> None:
         )
         n.newline()
 
+        n.build(signatures, "x86_signatures",
+                implicit=["tools/gen_x86_signatures.py", "tools/lib_archive.py", "tools/decomp_binary.py"])
+        lib_objects.build_extracted(n, vc71, sl_objects + w_objects)
+        n.newline()
+
         # --- ScriptLibraryR.dll ---
         n.build(
             outputs=[sl_json, sl_args],
             rule="dtk_split",
-            inputs=[sl_cfg],
-            implicit=[sl_orig, sl_syms, sl_splits],
+            inputs=[sl_split_cfg],
+            implicit=[sl_orig, sl_syms, sl_splits, signatures, *(o.extracted for o in sl_objects)],
             variables={"out_dir": sl_dir},
         )
         sl_folded_objs, sl_replacements = compile_units(
             n, project, "ScriptLibraryR", sl_dir, sl_splits, SCRIPTLIB_MATCHING_UNITS
         )
+        lib_folded, lib_replacements = lib_objects.build_folded(
+            n, sl_dir, sl_objects, sl_cfg, sl_libs, sl_split_cfg, [sl_cfg, sl_syms, sl_splits]
+        )
+        sl_folded_objs += lib_folded
+        sl_replacements += lib_replacements
 
         n.build(
             outputs=[sl_rsp],
@@ -334,11 +362,16 @@ def generate_ninja(args) -> None:
         n.build(
             outputs=[w_json, w_args],
             rule="dtk_split",
-            inputs=[w_cfg],
-            implicit=[w_pre, w_syms, w_splits],
+            inputs=[w_split_cfg],
+            implicit=[w_pre, w_syms, w_splits, signatures, *(o.extracted for o in w_objects)],
             variables={"out_dir": w_dir},
         )
         w_folded, w_replacements = compile_units(n, project, "white", w_dir, w_splits, [])
+        lib_folded, lib_replacements = lib_objects.build_folded(
+            n, w_dir, w_objects, w_cfg, w_libs, w_split_cfg, [w_cfg, w_syms, w_splits]
+        )
+        w_folded += lib_folded
+        w_replacements += lib_replacements
         n.build(
             outputs=[w_rsp],
             rule="link_rsp",

@@ -47,6 +47,13 @@ python configure.py
 ninja
 ```
 
+## Microsoft Libraries
+
+The VC 7.1 CRT (`libcmt.lib`, `libcpmt.lib`) is used in two ways. Both read the libraries from the toolchain (`--vc71` or `VC71_ROOT`) and write only to the gitignored `build/`. [docs/library_objects.md](docs/library_objects.md) has the details.
+
+- **Signatures** (`x86_signatures:` in `config.yml`): `tools/gen_x86_signatures.py` makes dtk's function signatures, so a split names CRT functions by itself. They hold the library's code bytes, so they are never committed.
+- **Library objects** (`lib_objects.json`): the listed members are extracted from the `.lib` and linked in place of the split code. `tools/place-lib-objects.py` finds them.
+
 ## Related Project
 
 This repository follows the decompilation methodology and tooling architecture of [openblack/bw1-decomp](https://github.com/openblack/bw1-decomp).
